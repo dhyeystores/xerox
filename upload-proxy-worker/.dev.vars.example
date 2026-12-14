@@ -1,0 +1,2 @@
+MEDIA_API_KEY=your_media_host_api_key
+UPLOAD_TICKET_SECRET=shared_hmac_secret_matching_backend

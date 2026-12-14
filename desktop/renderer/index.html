@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrintShop Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="offlineBanner" class="offline-banner hidden">
+    Internet connection lost. Reconnecting and catching up missed jobs...
+  </div>
+
+  <!-- Pairing View -->
+  <div id="pairView" class="center-wrap hidden">
+    <div class="card pair-card">
+      <h1>Pair Desktop App</h1>
+      <p class="muted">Enter your backend URL, Shop ID, and pairing code from the setup script.</p>
+      <form id="pairForm">
+        <label>Backend API URL</label>
+        <input type="text" id="pairApiBase" value="http://localhost:8000" required />
+        <label>Shop ID</label>
+        <input type="text" id="pairShopId" placeholder="demo-shop" required />
+        <label>Pairing Code</label>
+        <input type="text" id="pairCode" placeholder="e.g. A1B2C3" required />
+        <div id="pairError" class="error-text hidden"></div>
+        <button type="submit" class="btn btn-primary" style="margin-top:14px;width:100%;">
+          Pair &amp; Connect
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Queue View -->
+  <div id="mainView" class="hidden">
+    <header class="topbar">
+      <div>
+        <strong id="shopTitle">PrintShop</strong>
+        <span class="muted" id="shopIdTag"></span>
+      </div>
+      <div class="topbar-actions">
+        <label class="toggle-label">
+          <input type="checkbox" id="shopOpenToggle" />
+          <span id="shopOpenText">Open</span>
+        </label>
+        <button class="btn btn-secondary" id="refreshBtn">Refresh</button>
+        <button class="btn btn-secondary" id="settingsBtn">Settings</button>
+      </div>
+    </header>
+
+    <main class="queue-container">
+      <div id="alertBanner" class="error-banner hidden"></div>
+      <div id="emptyQueue" class="empty-state hidden">
+        No active print jobs in the queue. Waiting for customers...
+      </div>
+      <div id="jobsGrid" class="jobs-grid"></div>
+    </main>
+  </div>
+
+  <!-- Preview Modal -->
+  <div id="previewModal" class="modal hidden">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <strong id="previewTitle">Preview</strong>
+        <button class="btn btn-secondary btn-sm" id="closePreviewBtn">Close</button>
+      </div>
+      <div id="previewBody" class="preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <strong>Settings</strong>
+        <button class="btn btn-secondary btn-sm" id="closeSettingsBtn">Close</button>
+      </div>
+      <form id="settingsForm" class="settings-form">
+        <label>Default Printer</label>
+        <select id="setPrinter"></select>
+
+        <label>SumatraPDF.exe Path <span id="sumatraStatus" class="muted"></span></label>
+        <div class="input-row">
+          <input type="text" id="setSumatra" />
+          <button type="button" class="btn btn-secondary btn-sm" id="pickSumatraBtn">Browse</button>
+        </div>
+
+        <label>Download Folder</label>
+        <div class="input-row">
+          <input type="text" id="setDownloadDir" />
+          <button type="button" class="btn btn-secondary btn-sm" id="pickFolderBtn">Browse</button>
+        </div>
+
+        <label class="toggle-label" style="margin-top:8px;">
+          <input type="checkbox" id="setSound" />
+          <span>Play notification sound on new job</span>
+        </label>
+
+        <h3 style="margin:14px 0 6px;">Rate Card (₹)</h3>
+        <div class="rates-grid">
+          <div><label>B/W Single</label><input type="number" step="0.5" id="rateBwSingle" /></div>
+          <div><label>B/W Double</label><input type="number" step="0.5" id="rateBwDouble" /></div>
+          <div><label>Color Single</label><input type="number" step="0.5" id="rateColorSingle" /></div>
+          <div><label>Color Double</label><input type="number" step="0.5" id="rateColorDouble" /></div>
+          <div><label>A3 Multiplier</label><input type="number" step="0.5" id="rateA3Mult" /></div>
+          <div><label>Binding</label><input type="number" step="1" id="rateBinding" /></div>
+          <div><label>Stapling</label><input type="number" step="1" id="rateStapling" /></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="margin-top:16px;width:100%;">
+          Save Settings
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

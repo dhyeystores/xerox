@@ -1,0 +1,18 @@
+# Environments & secrets
+.env
+.dev.vars
+*.local
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node / Electron
+node_modules/
+desktop/dist/
+desktop/bin/*.exe
+
+# OS
+.DS_Store
+Thumbs.db

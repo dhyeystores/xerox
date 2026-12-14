@@ -1,0 +1,215 @@
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, HTTPException, Request
+from app.auth import sign_upload_ticket
+from app.config import (
+    ALLOWED_EXTENSIONS,
+    BLOCKED_EXTENSIONS,
+    JOB_EXPIRY_HOURS,
+    MAX_FILE_BYTES,
+    MAX_FILE_MB,
+    MEDIA_BASE,
+    MEDIA_UPLOAD_PROXY_URL,
+)
+from app.db import emit_event, get_db, next_token_number
+from app.models import CreateJobIn, UploadTicketIn
+from app.pricing import calculate_file_price
+
+router = APIRouter(prefix="/api", tags=["customer"])
+
+
+def sanitize_filename(name: str) -> str:
+    base = name.replace("\\", "/").split("/")[-1].strip()
+    cleaned = re.sub(r"[^a-zA-Z0-9._\- ]+", "_", base)
+    return cleaned[:140] or "document"
+
+
+@router.get("/shop/{shop_id}")
+def get_shop(shop_id: str):
+    db = get_db()
+    shop = db.shops.find_one({"shop_id": shop_id}, {"_id": 0})
+    if not shop:
+        raise HTTPException(status_code=404, detail="Shop not found")
+    return {
+        "shop_id": shop["shop_id"],
+        "name": shop["name"],
+        "is_open": bool(shop.get("is_open", True)),
+        "rates": shop.get("rates", {}),
+        "upi_id": shop.get("upi_id", ""),
+        "razorpay_enabled": bool(shop.get("razorpay_enabled", False)),
+        "max_file_mb": MAX_FILE_MB,
+    }
+
+
+@router.post("/upload-ticket")
+def create_upload_ticket(body: UploadTicketIn, request: Request):
+    db = get_db()
+    shop = db.shops.find_one({"shop_id": body.shop_id})
+    if not shop:
+        raise HTTPException(status_code=404, detail="Shop not found")
+    if not shop.get("is_open", True):
+        raise HTTPException(status_code=403, detail="Shop is currently closed")
+
+    client_ip = request.client.host if request.client else "unknown"
+    window_start = datetime.now(timezone.utc) - timedelta(minutes=10)
+    recent_count = db.upload_tickets.count_documents(
+        {"ip": client_ip, "created_at": {"$gte": window_start}}
+    )
+    if recent_count >= 40:
+        raise HTTPException(status_code=429, detail="Too many upload requests. Please wait a moment.")
+
+    jti = uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    db.upload_tickets.insert_one(
+        {
+            "jti": jti,
+            "shop_id": body.shop_id,
+            "ip": client_ip,
+            "used": False,
+            "created_at": now,
+            "expires_at": now + timedelta(minutes=10),
+        }
+    )
+
+    ticket = sign_upload_ticket(body.shop_id, jti, MAX_FILE_BYTES, ttl_seconds=600)
+    return {
+        "ticket": ticket,
+        "upload_url": MEDIA_UPLOAD_PROXY_URL,
+        "max_file_mb": MAX_FILE_MB,
+        "expires_in": 600,
+    }
+
+
+@router.post("/jobs")
+def create_job(body: CreateJobIn):
+    db = get_db()
+    existing = db.jobs.find_one(
+        {"shop_id": body.shop_id, "idempotency_key": body.idempotency_key},
+        {"_id": 0},
+    )
+    if existing:
+        return {
+            "job_id": existing["job_id"],
+            "token_number": existing["token_number"],
+            "total_price": existing["total_price"],
+            "price_is_estimate": existing["price_is_estimate"],
+            "status": existing["status"],
+        }
+
+    shop = db.shops.find_one({"shop_id": body.shop_id})
+    if not shop:
+        raise HTTPException(status_code=404, detail="Shop not found")
+    if not shop.get("is_open", True):
+        raise HTTPException(status_code=403, detail="Shop is currently closed")
+
+    rates = shop.get("rates", {})
+    processed_files = []
+    total_price = 0.0
+    price_is_estimate = False
+
+    for f in body.files:
+        ext = f.ext.lower().lstrip(".")
+        if ext in BLOCKED_EXTENSIONS or ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=400, detail=f"File type .{ext} is not allowed")
+        if f.size > MAX_FILE_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File exceeds {MAX_FILE_MB} MB limit",
+            )
+        if not f.media_url.startswith(f"{MEDIA_BASE}/"):
+            raise HTTPException(status_code=400, detail="Invalid media_url origin")
+
+        file_dict = {
+            "file_id": uuid.uuid4().hex[:12],
+            "original_name": sanitize_filename(f.original_name),
+            "ext": ext,
+            "mime": f.mime,
+            "size": f.size,
+            "media_slug": f.media_url.split("/")[-1],
+            "media_url": f.media_url,
+            "pages_known": f.pages_known,
+            "page_count": f.page_count,
+            "page_count_source": f.page_count_source,
+            "options": f.options.model_dump(),
+        }
+        line_price = calculate_file_price(file_dict, rates)
+        file_dict["line_price"] = line_price
+        total_price += line_price
+        if f.page_count_source != "exact":
+            price_is_estimate = True
+        processed_files.append(file_dict)
+
+    now = datetime.now(timezone.utc)
+    job_id = uuid.uuid4().hex[:16]
+    token_number = next_token_number(db, body.shop_id)
+
+    job_doc = {
+        "job_id": job_id,
+        "shop_id": body.shop_id,
+        "idempotency_key": body.idempotency_key,
+        "token_number": token_number,
+        "customer_name": body.customer_name.strip(),
+        "customer_phone": body.customer_phone.strip(),
+        "notes": body.notes.strip(),
+        "files": processed_files,
+        "total_price": round(total_price, 2),
+        "price_is_estimate": price_is_estimate,
+        "payment": {
+            "mode": body.payment_mode,
+            "status": "pending",
+            "txn_ref": None,
+        },
+        "status": "queued",
+        "reject_reason": None,
+        "created_at": now,
+        "updated_at": now,
+        "expires_at": now + timedelta(hours=JOB_EXPIRY_HOURS),
+        "collected_at": None,
+    }
+    db.jobs.insert_one(job_doc)
+    emit_event(db, body.shop_id, "new_job", job_id)
+
+    return {
+        "job_id": job_id,
+        "token_number": token_number,
+        "total_price": job_doc["total_price"],
+        "price_is_estimate": price_is_estimate,
+        "status": "queued",
+        "upi_id": shop.get("upi_id", ""),
+        "shop_name": shop.get("name", ""),
+    }
+
+
+@router.get("/jobs/{job_id}/status")
+def get_job_status(job_id: str):
+    db = get_db()
+    job = db.jobs.find_one({"job_id": job_id}, {"_id": 0})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    shop = db.shops.find_one({"shop_id": job["shop_id"]}, {"_id": 0, "name": 1, "upi_id": 1})
+    return {
+        "job_id": job["job_id"],
+        "shop_id": job["shop_id"],
+        "shop_name": shop.get("name", "") if shop else "",
+        "upi_id": shop.get("upi_id", "") if shop else "",
+        "token_number": job["token_number"],
+        "status": job["status"],
+        "reject_reason": job.get("reject_reason"),
+        "total_price": job["total_price"],
+        "price_is_estimate": job.get("price_is_estimate", False),
+        "payment": job.get("payment", {}),
+        "files": [
+            {
+                "original_name": f["original_name"],
+                "page_count": f["page_count"],
+                "page_count_source": f["page_count_source"],
+                "line_price": f["line_price"],
+                "options": f["options"],
+            }
+            for f in job.get("files", [])
+        ],
+        "created_at": job["created_at"].isoformat(),
+        "updated_at": job["updated_at"].isoformat(),
+    }

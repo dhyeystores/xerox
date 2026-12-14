@@ -1,0 +1,445 @@
+(function () {
+  const cfg = window.APP_CONFIG;
+  const params = new URLSearchParams(window.location.search);
+  const shopId = params.get("shop") || "demo-shop";
+
+  const state = {
+    shop: null,
+    files: [], // { id, file, ext, size, status, progress, error, mediaUrl, pageCount, source, pagesKnown, options }
+    idempotencyKey: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+  };
+
+  const els = {
+    shopName: document.getElementById("shopName"),
+    shopSubtitle: document.getElementById("shopSubtitle"),
+    shopBadge: document.getElementById("shopBadge"),
+    globalAlert: document.getElementById("globalAlert"),
+    closedBanner: document.getElementById("closedBanner"),
+    mainFlow: document.getElementById("mainFlow"),
+    maxMbLabel: document.getElementById("maxMbLabel"),
+    dropzone: document.getElementById("dropzone"),
+    fileInput: document.getElementById("fileInput"),
+    fileList: document.getElementById("fileList"),
+    optionsSection: document.getElementById("optionsSection"),
+    optionsList: document.getElementById("optionsList"),
+    applyAllBtn: document.getElementById("applyAllBtn"),
+    priceSection: document.getElementById("priceSection"),
+    priceBreakdown: document.getElementById("priceBreakdown"),
+    totalPrice: document.getElementById("totalPrice"),
+    estimateNote: document.getElementById("estimateNote"),
+    detailsSection: document.getElementById("detailsSection"),
+    jobForm: document.getElementById("jobForm"),
+    submitBtn: document.getElementById("submitBtn"),
+    doneSection: document.getElementById("doneSection"),
+    doneToken: document.getElementById("doneToken"),
+    qrcode: document.getElementById("qrcode"),
+    statusLink: document.getElementById("statusLink"),
+  };
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showError(msg) {
+    els.globalAlert.textContent = msg;
+    els.globalAlert.classList.remove("hidden");
+  }
+
+  function clearError() {
+    els.globalAlert.classList.add("hidden");
+    els.globalAlert.textContent = "";
+  }
+
+  function defaultOptions() {
+    return {
+      copies: 1,
+      color: "bw",
+      sides: "single",
+      paper: "A4",
+      page_range: "all",
+      pages_per_sheet: 1,
+      binding: false,
+      stapling: false,
+    };
+  }
+
+  async function initShop() {
+    try {
+      const res = await fetch(`${cfg.API_BASE}/api/shop/${encodeURIComponent(shopId)}`);
+      if (!res.ok) throw new Error("Shop not found");
+      const shop = await res.json();
+      state.shop = shop;
+      cfg.MAX_FILE_MB = shop.max_file_mb || cfg.MAX_FILE_MB;
+      els.maxMbLabel.textContent = cfg.MAX_FILE_MB;
+
+      els.shopName.textContent = shop.name;
+      els.shopSubtitle.textContent = `Shop ID: ${shop.shop_id}`;
+
+      if (shop.is_open) {
+        els.shopBadge.textContent = "Open";
+        els.shopBadge.className = "badge badge-open";
+        els.mainFlow.classList.remove("hidden");
+      } else {
+        els.shopBadge.textContent = "Closed";
+        els.shopBadge.className = "badge badge-closed";
+        els.closedBanner.classList.remove("hidden");
+      }
+    } catch (err) {
+      els.shopName.textContent = "Shop Unavailable";
+      els.shopBadge.textContent = "Error";
+      els.shopBadge.className = "badge badge-closed";
+      showError(err.message || "Could not load shop details.");
+    }
+  }
+
+  async function handleFiles(fileList) {
+    clearError();
+    const maxBytes = cfg.MAX_FILE_MB * 1024 * 1024;
+
+    for (const file of Array.from(fileList)) {
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      if (!cfg.ALLOWED_EXTS.includes(ext)) {
+        showError(`Unsupported file type ".${ext}" (${file.name}).`);
+        continue;
+      }
+      if (file.size > maxBytes) {
+        showError(
+          `File "${file.name}" is over ${cfg.MAX_FILE_MB} MB. Please compress or split it, or share it with the shop directly.`
+        );
+        continue;
+      }
+      if (file.size === 0) {
+        showError(`File "${file.name}" is empty.`);
+        continue;
+      }
+
+      const item = {
+        id: String(Date.now()) + Math.random().toString(36).slice(2, 7),
+        file,
+        ext,
+        size: file.size,
+        status: "counting",
+        progress: 0,
+        error: null,
+        mediaUrl: null,
+        pageCount: 1,
+        source: "exact",
+        pagesKnown: true,
+        options: defaultOptions(),
+      };
+      state.files.push(item);
+      renderAll();
+      processFile(item);
+    }
+  }
+
+  async function processFile(item) {
+    try {
+      const countRes = await window.PageCounter.countPages(item.file, item.ext);
+      item.pageCount = countRes.pageCount;
+      item.source = countRes.source;
+      item.pagesKnown = countRes.pagesKnown;
+      item.status = "uploading";
+      renderAll();
+
+      const ticketRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shop_id: state.shop.shop_id }),
+      });
+      if (!ticketRes.ok) {
+        const errData = await ticketRes.json().catch(() => ({}));
+        throw new Error(errData.detail || "Failed to get upload ticket");
+      }
+      const { ticket, upload_url } = await ticketRes.json();
+
+      const uploadRes = await window.MediaClient.uploadFile(
+        upload_url,
+        ticket,
+        item.file,
+        (pct) => {
+          item.progress = pct;
+          const bar = document.getElementById(`prog-${item.id}`);
+          if (bar) bar.style.width = `${pct}%`;
+        }
+      );
+
+      item.mediaUrl = uploadRes.url;
+      item.progress = 100;
+      item.status = "ready";
+    } catch (err) {
+      item.status = "error";
+      item.error = err.message || "Failed to process file";
+    }
+    renderAll();
+  }
+
+  function removeFile(id) {
+    state.files = state.files.filter((f) => f.id !== id);
+    renderAll();
+  }
+
+  function renderFileList() {
+    els.fileList.innerHTML = "";
+    for (const item of state.files) {
+      const div = document.createElement("div");
+      div.className = "file-item";
+      const sizeKb = (item.size / 1024).toFixed(1);
+      const statusText =
+        item.status === "counting"
+          ? "Reading pages..."
+          : item.status === "uploading"
+          ? `Uploading (${item.progress}%)...`
+          : item.status === "ready"
+          ? `${item.pageCount} page(s) (${item.source})`
+          : `Error: ${item.error}`;
+
+      div.innerHTML = `
+        <div class="file-header">
+          <div>
+            <div class="file-name">${escapeHtml(item.file.name)}</div>
+            <div class="file-meta">${sizeKb} KB • ${escapeHtml(statusText)}</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-remove="${item.id}">Remove</button>
+        </div>
+        ${
+          item.status === "uploading"
+            ? `<div class="progress-bar"><div class="progress-fill" id="prog-${item.id}" style="width:${item.progress}%"></div></div>`
+            : ""
+        }
+      `;
+      div.querySelector("[data-remove]").addEventListener("click", () => removeFile(item.id));
+      els.fileList.appendChild(div);
+    }
+  }
+
+  function renderOptions() {
+    const readyFiles = state.files.filter((f) => f.status === "ready");
+    if (readyFiles.length === 0) {
+      els.optionsSection.classList.add("hidden");
+      els.priceSection.classList.add("hidden");
+      els.detailsSection.classList.add("hidden");
+      return;
+    }
+
+    els.optionsSection.classList.remove("hidden");
+    els.priceSection.classList.remove("hidden");
+    els.detailsSection.classList.remove("hidden");
+    els.applyAllBtn.classList.toggle("hidden", readyFiles.length < 2);
+
+    els.optionsList.innerHTML = "";
+    readyFiles.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "file-item";
+      const o = item.options;
+      card.innerHTML = `
+        <div class="file-name">${escapeHtml(item.file.name)}</div>
+        <div class="options-grid">
+          ${
+            item.source !== "exact"
+              ? `<div>
+                  <label>Pages (est.)</label>
+                  <input type="number" min="1" max="5000" value="${item.pageCount}" data-field="pageCount" />
+                </div>`
+              : `<div>
+                  <label>Pages</label>
+                  <input type="text" value="${item.pageCount} (exact)" disabled />
+                </div>`
+          }
+          <div>
+            <label>Copies</label>
+            <input type="number" min="1" max="500" value="${o.copies}" data-opt="copies" />
+          </div>
+          <div>
+            <label>Color</label>
+            <select data-opt="color">
+              <option value="bw" ${o.color === "bw" ? "selected" : ""}>B/W</option>
+              <option value="color" ${o.color === "color" ? "selected" : ""}>Color</option>
+            </select>
+          </div>
+          <div>
+            <label>Sides</label>
+            <select data-opt="sides">
+              <option value="single" ${o.sides === "single" ? "selected" : ""}>Single-sided</option>
+              <option value="double" ${o.sides === "double" ? "selected" : ""}>Double-sided</option>
+            </select>
+          </div>
+          <div>
+            <label>Paper Size</label>
+            <select data-opt="paper">
+              <option value="A4" ${o.paper === "A4" ? "selected" : ""}>A4</option>
+              <option value="A3" ${o.paper === "A3" ? "selected" : ""}>A3</option>
+              <option value="Legal" ${o.paper === "Legal" ? "selected" : ""}>Legal</option>
+            </select>
+          </div>
+          <div>
+            <label>Pages / Sheet</label>
+            <select data-opt="pages_per_sheet">
+              <option value="1" ${o.pages_per_sheet === 1 ? "selected" : ""}>1</option>
+              <option value="2" ${o.pages_per_sheet === 2 ? "selected" : ""}>2</option>
+              <option value="4" ${o.pages_per_sheet === 4 ? "selected" : ""}>4</option>
+            </select>
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label>Page Range</label>
+            <input type="text" value="${escapeHtml(o.page_range)}" data-opt="page_range" placeholder="all or e.g. 1-3,5" />
+          </div>
+          <div class="checkbox-row">
+            <label><input type="checkbox" ${o.binding ? "checked" : ""} data-opt="binding" /> Binding</label>
+            <label><input type="checkbox" ${o.stapling ? "checked" : ""} data-opt="stapling" /> Stapling</label>
+          </div>
+        </div>
+      `;
+
+      const pageInput = card.querySelector('[data-field="pageCount"]');
+      if (pageInput) {
+        pageInput.addEventListener("input", (e) => {
+          item.pageCount = Math.max(1, parseInt(e.target.value, 10) || 1);
+          renderPrice();
+        });
+      }
+
+      card.querySelectorAll("[data-opt]").forEach((el) => {
+        const evt = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+        el.addEventListener(evt, (e) => {
+          const key = e.target.dataset.opt;
+          if (e.target.type === "checkbox") {
+            item.options[key] = e.target.checked;
+          } else if (key === "copies" || key === "pages_per_sheet") {
+            item.options[key] = Math.max(1, parseInt(e.target.value, 10) || 1);
+          } else {
+            item.options[key] = e.target.value;
+          }
+          renderPrice();
+        });
+      });
+
+      els.optionsList.appendChild(card);
+    });
+
+    renderPrice();
+  }
+
+  function renderPrice() {
+    const readyFiles = state.files.filter((f) => f.status === "ready");
+    const rates = state.shop ? state.shop.rates : {};
+    let total = 0;
+    let isEstimate = false;
+
+    els.priceBreakdown.innerHTML = "";
+    for (const item of readyFiles) {
+      const price = window.Pricing.calculateFilePrice(item, rates);
+      total += price;
+      if (item.source !== "exact") isEstimate = true;
+
+      const row = document.createElement("div");
+      row.className = "price-row";
+      row.innerHTML = `
+        <span>${escapeHtml(item.file.name)} (${item.pageCount}p × ${item.options.copies})</span>
+        <strong>₹${price.toFixed(2)}</strong>
+      `;
+      els.priceBreakdown.appendChild(row);
+    }
+
+    els.totalPrice.textContent = `₹${total.toFixed(2)}`;
+    els.estimateNote.classList.toggle("hidden", !isEstimate);
+  }
+
+  function renderAll() {
+    renderFileList();
+    renderOptions();
+  }
+
+  els.dropzone.addEventListener("click", () => els.fileInput.click());
+  els.fileInput.addEventListener("change", (e) => {
+    handleFiles(e.target.files);
+    e.target.value = "";
+  });
+  els.dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    els.dropzone.classList.add("dragover");
+  });
+  els.dropzone.addEventListener("dragleave", () => {
+    els.dropzone.classList.remove("dragover");
+  });
+  els.dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    els.dropzone.classList.remove("dragover");
+    handleFiles(e.dataTransfer.files);
+  });
+
+  els.applyAllBtn.addEventListener("click", () => {
+    const readyFiles = state.files.filter((f) => f.status === "ready");
+    if (readyFiles.length < 2) return;
+    const template = readyFiles[0].options;
+    for (let i = 1; i < readyFiles.length; i++) {
+      readyFiles[i].options = { ...template };
+    }
+    renderOptions();
+  });
+
+  els.jobForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearError();
+    const readyFiles = state.files.filter((f) => f.status === "ready");
+    if (readyFiles.length === 0) {
+      showError("Please upload at least one file first.");
+      return;
+    }
+
+    els.submitBtn.disabled = true;
+    els.submitBtn.textContent = "Submitting...";
+
+    try {
+      const payload = {
+        shop_id: state.shop.shop_id,
+        idempotency_key: state.idempotencyKey,
+        customer_name: document.getElementById("customerName").value.trim(),
+        customer_phone: document.getElementById("customerPhone").value.trim(),
+        notes: document.getElementById("customerNotes").value.trim(),
+        payment_mode: document.getElementById("paymentMode").value,
+        files: readyFiles.map((f) => ({
+          original_name: f.file.name,
+          ext: f.ext,
+          mime: f.file.type || "application/octet-stream",
+          size: f.size,
+          media_url: f.mediaUrl,
+          pages_known: f.pagesKnown,
+          page_count: f.pageCount,
+          page_count_source: f.source,
+          options: f.options,
+        })),
+      };
+
+      const res = await fetch(`${cfg.API_BASE}/api/jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to create job");
+
+      els.mainFlow.classList.add("hidden");
+      els.doneSection.classList.remove("hidden");
+      els.doneToken.textContent = `#${data.token_number}`;
+
+      const statusUrl = `${window.location.origin}/status.html?job=${encodeURIComponent(data.job_id)}`;
+      els.statusLink.href = `status.html?job=${encodeURIComponent(data.job_id)}`;
+      els.qrcode.innerHTML = "";
+      if (window.QRCode) {
+        new window.QRCode(els.qrcode, { text: statusUrl, width: 160, height: 160 });
+      }
+    } catch (err) {
+      showError(err.message || "Could not submit job.");
+      els.submitBtn.disabled = false;
+      els.submitBtn.textContent = "Submit Print Job";
+    }
+  });
+
+  initShop();
+})();

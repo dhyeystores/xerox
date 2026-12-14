@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print Shop — Upload &amp; Print</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <div class="header-card">
+      <div>
+        <h1 class="shop-title" id="shopName">Loading shop...</h1>
+        <div class="file-meta" id="shopSubtitle"></div>
+      </div>
+      <span class="badge" id="shopBadge">...</span>
+    </div>
+
+    <div id="globalAlert" class="alert alert-error hidden"></div>
+
+    <div id="closedBanner" class="card hidden">
+      <h2>Shop is currently closed</h2>
+      <p>We are not accepting new print jobs right now. Please check back later or ask at the counter.</p>
+    </div>
+
+    <div id="mainFlow" class="hidden">
+      <!-- Step 1: Upload -->
+      <div class="card">
+        <h2>1. Upload Documents</h2>
+        <div class="dropzone" id="dropzone">
+          <strong>Tap to select files or drag &amp; drop</strong>
+          <p>PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, JPG, PNG, TXT (max <span id="maxMbLabel">20</span> MB each)</p>
+          <input type="file" id="fileInput" multiple class="hidden"
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.txt" />
+        </div>
+        <div id="fileList"></div>
+      </div>
+
+      <!-- Step 2 & 3: Options & Price -->
+      <div class="card hidden" id="optionsSection">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h2 style="margin:0;">2. Print Options</h2>
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="applyAllBtn">
+            Apply 1st file options to all
+          </button>
+        </div>
+        <div id="optionsList"></div>
+      </div>
+
+      <div class="card hidden" id="priceSection">
+        <h2>3. Price Breakdown</h2>
+        <div id="priceBreakdown"></div>
+        <div class="price-total">
+          <span>Total</span>
+          <span id="totalPrice">₹0.00</span>
+        </div>
+        <div id="estimateNote" class="alert alert-warn hidden" style="margin-top:10px;margin-bottom:0;">
+          Final price confirmed by the shop (estimated page count for non-PDF file).
+        </div>
+      </div>
+
+      <!-- Step 4: Details & Pay -->
+      <div class="card hidden" id="detailsSection">
+        <h2>4. Your Details &amp; Payment</h2>
+        <form id="jobForm">
+          <div style="margin-bottom:10px;">
+            <label for="customerName">Your Name *</label>
+            <input type="text" id="customerName" required placeholder="e.g. Rahul" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label for="customerPhone">Phone Number *</label>
+            <input type="tel" id="customerPhone" required placeholder="e.g. 9876543210" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label for="customerNotes">Note for Shop (optional)</label>
+            <textarea id="customerNotes" rows="2" placeholder="e.g. Spiral bind together"></textarea>
+          </div>
+          <div style="margin-bottom:14px;">
+            <label for="paymentMode">Payment Method</label>
+            <select id="paymentMode">
+              <option value="counter">Pay at Counter</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary" id="submitBtn">
+            Submit Print Job
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Step 5: Done -->
+    <div class="card token-box hidden" id="doneSection">
+      <div class="badge badge-open">Job Submitted</div>
+      <div class="token-number" id="doneToken">#--</div>
+      <p>Show this token or QR code at the counter.</p>
+      <div id="qrcode"></div>
+      <div style="margin-top:16px;">
+        <a id="statusLink" href="#" class="btn btn-primary" style="text-decoration:none;">
+          Track Live Status
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/mediaClient.js"></script>
+  <script src="js/pageCounter.js"></script>
+  <script src="js/pricing.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

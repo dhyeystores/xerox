@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Status — Print Shop</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="header-card">
+      <div>
+        <h1 class="shop-title" id="shopName">Loading job...</h1>
+        <div class="file-meta" id="jobIdLabel"></div>
+      </div>
+      <span class="badge" id="statusBadge">...</span>
+    </div>
+
+    <div id="errorBox" class="alert alert-error hidden"></div>
+
+    <div class="card token-box" id="statusCard">
+      <div class="file-meta">Token Number</div>
+      <div class="token-number" id="tokenNum">#--</div>
+      <div id="statusMessage" style="font-weight:600;margin-bottom:8px;"></div>
+      <div id="rejectBox" class="alert alert-error hidden"></div>
+    </div>
+
+    <div class="card" id="summaryCard">
+      <h2>Files &amp; Price</h2>
+      <div id="filesSummary"></div>
+      <div class="price-total">
+        <span>Total</span>
+        <span id="totalPrice">₹0.00</span>
+      </div>
+      <div id="estimateNote" class="alert alert-warn hidden" style="margin-top:10px;margin-bottom:0;">
+        Estimated price — final price will be confirmed by the shop.
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/status.js"></script>
+</body>
+</html>
