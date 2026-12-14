@@ -7,10 +7,7 @@ MONGODB_URI = os.getenv("MONGODB_URI", "")
 MONGODB_DB = os.getenv("MONGODB_DB", "printshop")
 
 MEDIA_BASE = os.getenv("MEDIA_BASE", "https://media-hosting.dhyeyp254.workers.dev").rstrip("/")
-MEDIA_UPLOAD_PROXY_URL = os.getenv(
-    "MEDIA_UPLOAD_PROXY_URL",
-    f"{MEDIA_BASE}/api/upload",
-)
+MEDIA_UPLOAD_PROXY_URL = os.getenv("MEDIA_UPLOAD_PROXY_URL", "").rstrip("/")
 MEDIA_API_KEY = os.getenv("MEDIA_API_KEY", "")
 UPLOAD_TICKET_SECRET = os.getenv("UPLOAD_TICKET_SECRET", "dev-secret-change-me")
 

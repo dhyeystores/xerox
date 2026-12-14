@@ -173,9 +173,10 @@
         throw new Error(errData.detail || "Failed to get upload ticket");
       }
       const { ticket, upload_url } = await ticketRes.json();
+      const targetUploadUrl = upload_url.startsWith("/") ? `${cfg.API_BASE}${upload_url}` : upload_url;
 
       const uploadRes = await window.MediaClient.uploadFile(
-        upload_url,
+        targetUploadUrl,
         ticket,
         item.file,
         (pct) => {

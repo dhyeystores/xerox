@@ -1,7 +1,13 @@
+import base64
+import hashlib
+import hmac
+import json
 import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, HTTPException, Request
+import httpx
+from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
 from app.auth import sign_upload_ticket
 from app.config import (
     ALLOWED_EXTENSIONS,
@@ -9,8 +15,10 @@ from app.config import (
     JOB_EXPIRY_HOURS,
     MAX_FILE_BYTES,
     MAX_FILE_MB,
+    MEDIA_API_KEY,
     MEDIA_BASE,
     MEDIA_UPLOAD_PROXY_URL,
+    UPLOAD_TICKET_SECRET,
 )
 from app.db import emit_event, get_db, next_token_number
 from app.models import CreateJobIn, UploadTicketIn
@@ -75,10 +83,65 @@ def create_upload_ticket(body: UploadTicketIn, request: Request):
     ticket = sign_upload_ticket(body.shop_id, jti, MAX_FILE_BYTES, ttl_seconds=600)
     return {
         "ticket": ticket,
-        "upload_url": MEDIA_UPLOAD_PROXY_URL,
+        "upload_url": MEDIA_UPLOAD_PROXY_URL or "/api/upload",
         "max_file_mb": MAX_FILE_MB,
         "expires_in": 600,
     }
+
+
+def _verify_upload_ticket(ticket: str) -> dict | None:
+    if not ticket or "." not in ticket:
+        return None
+    payload_b64, sig_b64 = ticket.split(".", 1)
+    expected_sig = hmac.new(
+        UPLOAD_TICKET_SECRET.encode("utf-8"),
+        payload_b64.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    expected_b64 = base64.urlsafe_b64encode(expected_sig).rstrip(b"=").decode("ascii")
+    if not hmac.compare_digest(sig_b64, expected_b64):
+        return None
+    try:
+        padded = payload_b64 + "=" * ((4 - len(payload_b64) % 4) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        if payload.get("exp", 0) < int(time.time()):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+@router.post("/upload")
+async def proxy_upload(
+    file: UploadFile = File(...),
+    x_upload_ticket: str = Header(default="", alias="X-Upload-Ticket"),
+):
+    payload = _verify_upload_ticket(x_upload_ticket)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired upload ticket")
+
+    filename = sanitize_filename(file.filename or "document")
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext in BLOCKED_EXTENSIONS or ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"File type .{ext} is not allowed")
+
+    content = await file.read()
+    if len(content) > MAX_FILE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File is over {MAX_FILE_MB} MB. Please compress or split it, or share it with the shop directly.",
+        )
+
+    headers = {"X-API-Key": MEDIA_API_KEY} if MEDIA_API_KEY else {}
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        res = await client.post(
+            f"{MEDIA_BASE}/api/upload",
+            headers=headers,
+            files={"file": (filename, content, file.content_type or "application/octet-stream")},
+        )
+    if res.status_code >= 400:
+        raise HTTPException(status_code=res.status_code, detail=res.text)
+    return res.json()
 
 
 @router.post("/jobs")
