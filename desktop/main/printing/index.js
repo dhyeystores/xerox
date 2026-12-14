@@ -1,8 +1,14 @@
 const fs = require("fs");
 const { execFile } = require("child_process");
 const { printWithSumatra } = require("./sumatra");
+const { detectOfficeCom, printWithOfficeCom } = require("./office");
+const { findLibreOffice, printWithLibreOffice } = require("./libreoffice");
+const { printFallback } = require("./fallback");
 
 const SUMATRA_EXTS = new Set(["pdf", "jpg", "jpeg", "png"]);
+const OFFICE_EXTS = new Set(["doc", "docx", "ppt", "pptx", "xls", "xlsx"]);
+
+let cachedCapabilities = null;
 
 function listPrinters() {
   return new Promise((resolve) => {
@@ -22,8 +28,28 @@ function listPrinters() {
   });
 }
 
+async function detectCapabilities(settings) {
+  const officeCom = await detectOfficeCom();
+  const libreOfficePath = findLibreOffice();
+  cachedCapabilities = {
+    sumatraAvailable: Boolean(settings.sumatraPath && fs.existsSync(settings.sumatraPath)),
+    officeCom,
+    libreOfficePath,
+  };
+  return cachedCapabilities;
+}
+
+function hasOfficeComForExt(caps, ext) {
+  if (!caps || !caps.officeCom) return false;
+  if (ext === "doc" || ext === "docx") return caps.officeCom.word;
+  if (ext === "ppt" || ext === "pptx") return caps.officeCom.powerpoint;
+  if (ext === "xls" || ext === "xlsx") return caps.officeCom.excel;
+  return false;
+}
+
 async function printFile(fileMeta, localPath, settings) {
   const ext = (fileMeta.ext || "").toLowerCase().replace(/^\./, "");
+
   if (SUMATRA_EXTS.has(ext)) {
     return printWithSumatra(
       settings.sumatraPath,
@@ -32,15 +58,52 @@ async function printFile(fileMeta, localPath, settings) {
       fileMeta.options
     );
   }
-  throw new Error(
-    `Direct silent printing for .${ext} is added in Phase 2. Use "Open file" to print manually for now.`
-  );
-}
 
-function detectCapabilities(settings) {
-  return {
-    sumatraAvailable: Boolean(settings.sumatraPath && fs.existsSync(settings.sumatraPath)),
-  };
+  const caps = cachedCapabilities || (await detectCapabilities(settings));
+
+  if (OFFICE_EXTS.has(ext)) {
+    if (hasOfficeComForExt(caps, ext)) {
+      try {
+        return await printWithOfficeCom(
+          localPath,
+          ext,
+          settings.defaultPrinter,
+          fileMeta.options
+        );
+      } catch {
+        // Fall through to LibreOffice or default-app fallback
+      }
+    }
+
+    if (caps.libreOfficePath) {
+      try {
+        return await printWithLibreOffice(
+          caps.libreOfficePath,
+          settings.defaultPrinter,
+          localPath,
+          fileMeta.options?.copies || 1
+        );
+      } catch {
+        // Fall through to default-app fallback
+      }
+    }
+
+    return printFallback(localPath);
+  }
+
+  if (ext === "txt") {
+    if (caps.libreOfficePath) {
+      return printWithLibreOffice(
+        caps.libreOfficePath,
+        settings.defaultPrinter,
+        localPath,
+        fileMeta.options?.copies || 1
+      );
+    }
+    return printFallback(localPath);
+  }
+
+  throw new Error(`Unsupported file extension .${ext}`);
 }
 
 module.exports = { listPrinters, printFile, detectCapabilities };

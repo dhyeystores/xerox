@@ -30,7 +30,14 @@
     settingsModal: document.getElementById("settingsModal"),
     settingsForm: document.getElementById("settingsForm"),
     closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+    editJobModal: document.getElementById("editJobModal"),
+    editJobForm: document.getElementById("editJobForm"),
+    editJobTitle: document.getElementById("editJobTitle"),
+    editJobFiles: document.getElementById("editJobFiles"),
+    editTotalPrice: document.getElementById("editTotalPrice"),
+    closeEditJobBtn: document.getElementById("closeEditJobBtn"),
   };
+  let editingJob = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -103,6 +110,11 @@
             <div class="file-row">
               <div><strong>${escapeHtml(f.original_name)}</strong></div>
               <div class="muted">${f.page_count}p (${f.page_count_source}) • ${escapeHtml(optsText)}</div>
+              ${
+                dl && dl.pageMismatch
+                  ? `<div style="color:#b45309;font-size:0.8rem;font-weight:600;">⚠ Local PDF count: ${dl.localPageCount} pages (mismatch)</div>`
+                  : ""
+              }
               <div class="muted">${escapeHtml(dlStatus)}</div>
               ${
                 dl && dl.ok
@@ -136,6 +148,12 @@
         ${filesHtml}
         <div class="job-actions">
           <button class="btn btn-primary btn-sm" data-action="print" data-id="${job.job_id}">Print</button>
+          ${
+            job.payment?.status !== "paid"
+              ? `<button class="btn btn-success btn-sm" data-action="mark_paid" data-id="${job.job_id}">Mark Paid</button>`
+              : ""
+          }
+          <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${job.job_id}">Edit</button>
           <button class="btn btn-success btn-sm" data-action="ready" data-id="${job.job_id}">Mark Ready</button>
           <button class="btn btn-secondary btn-sm" data-action="collected" data-id="${job.job_id}">Collected</button>
           <button class="btn btn-danger btn-sm" data-action="reject" data-id="${job.job_id}">Reject</button>
@@ -191,7 +209,17 @@
           );
           if (!ok) return;
         }
-        await api.printJob(job);
+        const res = await api.printJob(job);
+        if (res && res.manual) {
+          showAlert(
+            `Job #${job.token_number} opened in default app. Please print manually, then click "Mark Ready".`
+          );
+        }
+      } else if (action === "mark_paid") {
+        await api.updateJob(job.job_id, { payment_status: "paid" });
+      } else if (action === "edit") {
+        openEditJobModal(job);
+        return;
       } else if (action === "ready") {
         await api.updateJob(job.job_id, { status: "ready" });
       } else if (action === "collected") {
@@ -230,6 +258,11 @@
       : "(Not found)";
     document.getElementById("setDownloadDir").value = state.settings.downloadDir || "";
     document.getElementById("setSound").checked = state.settings.soundEnabled !== false;
+
+    const oc = state.capabilities.officeCom || {};
+    const lo = state.capabilities.libreOfficePath ? "Found" : "Not found";
+    document.getElementById("officeStatusText").textContent =
+      `Office COM — Word: ${oc.word ? "Yes" : "No"}, PPT: ${oc.powerpoint ? "Yes" : "No"}, Excel: ${oc.excel ? "Yes" : "No"} | LibreOffice: ${lo}`;
 
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
@@ -292,6 +325,56 @@
   els.settingsBtn.addEventListener("click", openSettings);
   els.closePreviewBtn.addEventListener("click", () => els.previewModal.classList.add("hidden"));
   els.closeSettingsBtn.addEventListener("click", () => els.settingsModal.classList.add("hidden"));
+  els.closeEditJobBtn.addEventListener("click", () => els.editJobModal.classList.add("hidden"));
+
+  function openEditJobModal(job) {
+    editingJob = job;
+    els.editJobTitle.textContent = `Edit Job #${job.token_number}`;
+    els.editTotalPrice.value = "";
+    els.editJobFiles.innerHTML = (job.files || [])
+      .map(
+        (f, idx) => `
+        <div style="margin-top:8px;padding:8px;border:1px solid #e5e7eb;border-radius:6px;">
+          <div><strong>${escapeHtml(f.original_name)}</strong></div>
+          <label>Pages</label>
+          <input type="number" min="1" value="${f.page_count}" data-edit-pages="${idx}" />
+          <label>Copies</label>
+          <input type="number" min="1" value="${f.options?.copies || 1}" data-edit-copies="${idx}" />
+        </div>
+      `
+      )
+      .join("");
+    els.editJobModal.classList.remove("hidden");
+  }
+
+  els.editJobForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!editingJob) return;
+    const updatedFiles = editingJob.files.map((f, idx) => {
+      const pagesEl = els.editJobFiles.querySelector(`[data-edit-pages="${idx}"]`);
+      const copiesEl = els.editJobFiles.querySelector(`[data-edit-copies="${idx}"]`);
+      return {
+        ...f,
+        page_count: Math.max(1, parseInt(pagesEl.value, 10) || f.page_count),
+        page_count_source: "exact",
+        options: {
+          ...f.options,
+          copies: Math.max(1, parseInt(copiesEl.value, 10) || 1),
+        },
+      };
+    });
+
+    const patch = { files: updatedFiles };
+    const override = els.editTotalPrice.value.trim();
+    if (override !== "") {
+      patch.total_price = Number(override);
+    }
+
+    await api.updateJob(editingJob.job_id, patch);
+    els.editJobModal.classList.add("hidden");
+    editingJob = null;
+    await loadJobs();
+  });
 
   document.getElementById("pickSumatraBtn").addEventListener("click", async () => {
     const p = await api.pickFile();

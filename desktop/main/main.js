@@ -105,7 +105,7 @@ ipcMain.handle("app:get-state", async () => {
       shop = null;
     }
   }
-  const capabilities = printing.detectCapabilities(settings);
+  const capabilities = await printing.detectCapabilities(settings);
   return { settings, shop, capabilities, downloadedPaths };
 });
 
@@ -150,6 +150,7 @@ ipcMain.handle("jobs:print", async (_e, job) => {
   await apiClient.patchJob(job.job_id, { status: "printing" });
 
   const fileMap = downloadedPaths[job.job_id] || {};
+  let manualRequired = false;
   try {
     for (const f of job.files || []) {
       const entry = fileMap[f.file_id];
@@ -158,10 +159,14 @@ ipcMain.handle("jobs:print", async (_e, job) => {
           (entry && entry.error) || `File "${f.original_name}" is not downloaded or failed safety check.`
         );
       }
-      await printing.printFile(f, entry.localPath, settings);
+      const res = await printing.printFile(f, entry.localPath, settings);
+      if (res && res.manual) manualRequired = true;
+    }
+    if (manualRequired) {
+      return { ok: true, manual: true };
     }
     const updated = await apiClient.patchJob(job.job_id, { status: "ready" });
-    return { ok: true, job: updated.job };
+    return { ok: true, manual: false, job: updated.job };
   } catch (err) {
     await apiClient.patchJob(job.job_id, { status: "failed" }).catch(() => {});
     throw err;

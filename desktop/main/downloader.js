@@ -80,6 +80,16 @@ async function downloadFileWithRetry(url, destPath, expectedSize, retries = 3) {
   throw lastErr;
 }
 
+function countPdfPagesLocal(filePath) {
+  try {
+    const content = fs.readFileSync(filePath, "latin1");
+    const matches = content.match(/\/Type\s*\/Page\b(?!s)/g);
+    return matches ? matches.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function downloadJobFiles(job, downloadRoot) {
   const tokenDir = path.join(downloadRoot, String(job.token_number));
   const results = [];
@@ -107,7 +117,21 @@ async function downloadJobFiles(job, downloadRoot) {
         });
         continue;
       }
-      results.push({ file_id: f.file_id, ok: true, localPath: destPath });
+      let localPageCount = null;
+      let pageMismatch = false;
+      if (ext === "pdf") {
+        localPageCount = countPdfPagesLocal(destPath);
+        if (localPageCount > 0 && localPageCount !== Number(f.page_count)) {
+          pageMismatch = true;
+        }
+      }
+      results.push({
+        file_id: f.file_id,
+        ok: true,
+        localPath: destPath,
+        localPageCount,
+        pageMismatch,
+      });
     } catch (err) {
       results.push({ file_id: f.file_id, ok: false, error: err.message });
     }

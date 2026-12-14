@@ -84,6 +84,15 @@
         els.shopBadge.textContent = "Open";
         els.shopBadge.className = "badge badge-open";
         els.mainFlow.classList.remove("hidden");
+
+        const paySel = document.getElementById("paymentMode");
+        if (shop.upi_id && !paySel.querySelector('option[value="upi"]')) {
+          const opt = document.createElement("option");
+          opt.value = "upi";
+          opt.textContent = "Pay by UPI";
+          paySel.prepend(opt);
+          paySel.value = "upi";
+        }
       } else {
         els.shopBadge.textContent = "Closed";
         els.shopBadge.className = "badge badge-closed";
@@ -433,6 +442,26 @@
       els.qrcode.innerHTML = "";
       if (window.QRCode) {
         new window.QRCode(els.qrcode, { text: statusUrl, width: 160, height: 160 });
+      }
+
+      const upiPayBox = document.getElementById("upiPayBox");
+      if (payload.payment_mode === "upi" && data.upi_id) {
+        const upiUri =
+          `upi://pay?pa=${encodeURIComponent(data.upi_id)}` +
+          `&pn=${encodeURIComponent(data.shop_name || "PrintShop")}` +
+          `&am=${Number(data.total_price).toFixed(2)}` +
+          `&cu=INR` +
+          `&tn=${encodeURIComponent("Token #" + data.token_number)}`;
+        document.getElementById("upiAmountLabel").textContent = `₹${Number(data.total_price).toFixed(2)}`;
+        document.getElementById("upiDeepLink").href = upiUri;
+        const upiQrEl = document.getElementById("upiQr");
+        upiQrEl.innerHTML = "";
+        if (window.QRCode) {
+          new window.QRCode(upiQrEl, { text: upiUri, width: 160, height: 160 });
+        }
+        upiPayBox.classList.remove("hidden");
+      } else {
+        upiPayBox.classList.add("hidden");
       }
     } catch (err) {
       showError(err.message || "Could not submit job.");

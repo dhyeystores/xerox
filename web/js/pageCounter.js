@@ -23,7 +23,28 @@ window.PageCounter = {
       }
     }
 
-    // Phase 1 fallback for Office / txt: manual page count (Phase 2 adds docProps/app.xml parsing)
+    if ((ext === "docx" || ext === "pptx" || ext === "xlsx") && window.fflate) {
+      try {
+        const buffer = await file.arrayBuffer();
+        const entries = window.fflate.unzipSync(new Uint8Array(buffer), {
+          filter: (f) => f.name === "docProps/app.xml",
+        });
+        const appXmlBytes = entries["docProps/app.xml"];
+        if (appXmlBytes) {
+          const xml = new TextDecoder().decode(appXmlBytes);
+          const match = xml.match(/<(?:Pages|Slides)>(\d+)<\/(?:Pages|Slides)>/i);
+          if (match) {
+            const count = parseInt(match[1], 10);
+            if (count > 0) {
+              return { pageCount: count, source: "metadata", pagesKnown: true };
+            }
+          }
+        }
+      } catch {
+        // Fall back to manual if zip/metadata is missing or unreadable
+      }
+    }
+
     return { pageCount: 1, source: "manual", pagesKnown: false };
   },
 };
