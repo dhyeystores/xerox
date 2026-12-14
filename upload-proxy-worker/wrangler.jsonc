@@ -12,6 +12,6 @@
   "vars": {
     "MEDIA_UPSTREAM_URL": "https://media-hosting.dhyeyp254.workers.dev/api/upload",
     "MAX_FILE_MB": "20",
-    "ALLOWED_ORIGIN": "*"
+    "ALLOWED_ORIGIN": "https://xeroxs.vercel.app,http://localhost:3000"
   }
 }
