@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+import httpx
 from pymongo import MongoClient, ReturnDocument, ASCENDING
-from app.config import MONGODB_URI, MONGODB_DB
+from app.config import MONGODB_URI, MONGODB_DB, REALTIME_RELAY_URL, REALTIME_RELAY_SECRET
 
 _client = None
 _indexes_ready = False
@@ -66,4 +67,19 @@ def emit_event(db, shop_id: str, event_type: str, job_id: str) -> int:
             "ts": datetime.now(timezone.utc),
         }
     )
+    if REALTIME_RELAY_URL:
+        try:
+            httpx.post(
+                f"{REALTIME_RELAY_URL}/publish",
+                headers={"X-Relay-Secret": REALTIME_RELAY_SECRET},
+                json={
+                    "event_id": event_id,
+                    "shop_id": shop_id,
+                    "type": event_type,
+                    "job_id": job_id,
+                },
+                timeout=2.0,
+            )
+        except Exception:
+            pass
     return event_id

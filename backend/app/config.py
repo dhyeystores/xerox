@@ -20,6 +20,15 @@ MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 POLL_HOLD_SECONDS = int(os.getenv("POLL_HOLD_SECONDS", "25"))
 JOB_EXPIRY_HOURS = int(os.getenv("JOB_EXPIRY_HOURS", "24"))
 CRON_SECRET = os.getenv("CRON_SECRET", "")
+ADMIN_SECRET = os.getenv("ADMIN_SECRET", "")
+
+RAZORPAY_ENABLED = os.getenv("RAZORPAY_ENABLED", "false").lower() == "true"
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+
+REALTIME_RELAY_URL = os.getenv("REALTIME_RELAY_URL", "").rstrip("/")
+REALTIME_RELAY_SECRET = os.getenv("REALTIME_RELAY_SECRET", "")
 
 ALLOWED_ORIGINS = [
     o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()

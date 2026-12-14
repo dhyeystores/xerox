@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   saveSettings: (patch) => ipcRenderer.invoke("app:save-settings", patch),
   listPrinters: () => ipcRenderer.invoke("app:list-printers"),
   refreshJobs: () => ipcRenderer.invoke("jobs:list"),
+  getSummary: () => ipcRenderer.invoke("jobs:summary"),
   downloadJob: (job) => ipcRenderer.invoke("jobs:download", job),
   printJob: (job) => ipcRenderer.invoke("jobs:print", job),
   updateJob: (jobId, patch) => ipcRenderer.invoke("jobs:update", { jobId, patch }),

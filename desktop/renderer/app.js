@@ -240,6 +240,12 @@
     try {
       state.jobs = await api.refreshJobs();
       renderJobs();
+      const summary = await api.getSummary().catch(() => null);
+      if (summary) {
+        document.getElementById("sumJobs").textContent = summary.jobs_done;
+        document.getElementById("sumPages").textContent = summary.pages_printed;
+        document.getElementById("sumCollected").textContent = `₹${Number(summary.total_collected).toFixed(2)}`;
+      }
     } catch (err) {
       showAlert(err.message || "Failed to load jobs");
     }
@@ -263,6 +269,8 @@
     const lo = state.capabilities.libreOfficePath ? "Found" : "Not found";
     document.getElementById("officeStatusText").textContent =
       `Office COM — Word: ${oc.word ? "Yes" : "No"}, PPT: ${oc.powerpoint ? "Yes" : "No"}, Excel: ${oc.excel ? "Yes" : "No"} | LibreOffice: ${lo}`;
+    document.getElementById("setTransport").value = state.settings.realtimeTransport || "longpoll";
+    document.getElementById("setRelayUrl").value = state.settings.relayUrl || "ws://localhost:8765";
 
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
@@ -393,6 +401,8 @@
       sumatraPath: document.getElementById("setSumatra").value.trim(),
       downloadDir: document.getElementById("setDownloadDir").value.trim(),
       soundEnabled: document.getElementById("setSound").checked,
+      realtimeTransport: document.getElementById("setTransport").value,
+      relayUrl: document.getElementById("setRelayUrl").value.trim(),
     });
 
     const rates = {

@@ -49,6 +49,12 @@
     </header>
 
     <main class="queue-container">
+      <div id="summaryBar" class="card" style="margin-bottom:14px;padding:10px 16px;display:flex;gap:24px;align-items:center;font-size:0.9rem;">
+        <strong>Today:</strong>
+        <span>Jobs Done: <strong id="sumJobs">0</strong></span>
+        <span>Pages Printed: <strong id="sumPages">0</strong></span>
+        <span>Collected: <strong id="sumCollected">₹0.00</strong></span>
+      </div>
       <div id="alertBanner" class="error-banner hidden"></div>
       <div id="emptyQueue" class="empty-state hidden">
         No active print jobs in the queue. Waiting for customers...
@@ -97,6 +103,14 @@
         </label>
 
         <div id="officeStatusText" class="muted" style="margin-top:10px;padding:8px;background:#f9fafb;border-radius:6px;"></div>
+
+        <label>Realtime Transport</label>
+        <select id="setTransport">
+          <option value="longpoll">HTTP Long-Poll (v1, Vercel)</option>
+          <option value="websocket">WebSocket Relay (v2)</option>
+        </select>
+        <label>WebSocket Relay URL (v2)</label>
+        <input type="text" id="setRelayUrl" placeholder="ws://localhost:8765" />
 
         <h3 style="margin:14px 0 6px;">Rate Card (₹)</h3>
         <div class="rates-grid">

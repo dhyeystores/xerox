@@ -65,9 +65,25 @@ To build a Windows installer:
 npm run build
 ```
 
+### 6. Optional Phase 3 Modules
+- **WebSocket Relay (`relay/`):**
+  ```powershell
+  cd relay
+  pip install -r requirements.txt
+  uvicorn server:app --host 0.0.0.0 --port 8765
+  ```
+  Set `REALTIME_RELAY_URL=http://your-relay-host:8765` and `REALTIME_RELAY_SECRET` on the backend, then switch **Realtime Transport** to `WebSocket Relay (v2)` in the desktop app Settings.
+- **Razorpay:** Set `RAZORPAY_ENABLED=true`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in backend env vars, and point Razorpay webhooks to `POST /api/payments/razorpay/webhook`.
+- **Multi-shop Onboarding:** `POST /api/admin/shops` with `X-Admin-Secret: <ADMIN_SECRET>` creates/updates a shop and returns a pairing code.
+- **SFTP Gateway (`sftp-gateway/`):**
+  ```powershell
+  cd sftp-gateway
+  pip install -r requirements.txt
+  python gateway.py
+  ```
+
 ---
 
-## Assumptions (Phase 1)
+## Assumptions
 - `POLL_HOLD_SECONDS` defaults to `25` (lower to `8` if your Vercel plan has a strict 10s serverless timeout).
-- Customer `web/` loads `pdf.js` and `qrcodejs` from jsDelivr CDN with zero build step.
-- Office files (`docx/pptx/xlsx`) default to manual page-count entry in Phase 1; automatic `docProps/app.xml` metadata counting and Office COM / LibreOffice printing are scheduled for Phase 2.
+- Customer `web/` loads `pdf.js`, `fflate`, and `qrcodejs` from jsDelivr CDN with zero build step.

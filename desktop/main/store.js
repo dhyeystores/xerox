@@ -38,6 +38,7 @@ function getSettings() {
     soundEnabled: cfg.soundEnabled !== false,
     lastEventId: cfg.lastEventId || 0,
     realtimeTransport: cfg.realtimeTransport || "longpoll",
+    relayUrl: cfg.relayUrl || "ws://localhost:8765",
     paired: Boolean(cfg.deviceKeyEnc && cfg.shopId),
   };
 }

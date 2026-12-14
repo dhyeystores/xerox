@@ -86,12 +86,19 @@
         els.mainFlow.classList.remove("hidden");
 
         const paySel = document.getElementById("paymentMode");
+        if (shop.razorpay_enabled && !paySel.querySelector('option[value="razorpay"]')) {
+          const rzpOpt = document.createElement("option");
+          rzpOpt.value = "razorpay";
+          rzpOpt.textContent = "Pay Online (Razorpay)";
+          paySel.prepend(rzpOpt);
+          paySel.value = "razorpay";
+        }
         if (shop.upi_id && !paySel.querySelector('option[value="upi"]')) {
           const opt = document.createElement("option");
           opt.value = "upi";
           opt.textContent = "Pay by UPI";
           paySel.prepend(opt);
-          paySel.value = "upi";
+          if (!shop.razorpay_enabled) paySel.value = "upi";
         }
       } else {
         els.shopBadge.textContent = "Closed";
@@ -462,6 +469,33 @@
         upiPayBox.classList.remove("hidden");
       } else {
         upiPayBox.classList.add("hidden");
+      }
+
+      if (payload.payment_mode === "razorpay" && window.Razorpay) {
+        try {
+          const orderRes = await fetch(`${cfg.API_BASE}/api/payments/razorpay/order`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job_id: data.job_id }),
+          });
+          if (orderRes.ok) {
+            const ord = await orderRes.json();
+            const rzp = new window.Razorpay({
+              key: ord.key_id,
+              amount: ord.amount_paise,
+              currency: ord.currency,
+              name: data.shop_name || "PrintShop",
+              description: `Print Job #${data.token_number}`,
+              order_id: ord.order_id,
+              handler: () => {
+                window.location.href = `status.html?job=${encodeURIComponent(data.job_id)}`;
+              },
+            });
+            rzp.open();
+          }
+        } catch {
+          // Customer can still check status or pay at counter
+        }
       }
     } catch (err) {
       showError(err.message || "Could not submit job.");

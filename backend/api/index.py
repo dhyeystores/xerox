@@ -4,6 +4,8 @@ from app.config import ALLOWED_ORIGINS
 from app.routes.customer import router as customer_router
 from app.routes.desktop import router as desktop_router
 from app.routes.cron import router as cron_router
+from app.routes.payments import router as payments_router
+from app.routes.admin import router as admin_router
 
 app = FastAPI(title="Print Shop API", version="1.0.0")
 
@@ -18,6 +20,8 @@ app.add_middleware(
 app.include_router(customer_router)
 app.include_router(desktop_router)
 app.include_router(cron_router)
+app.include_router(payments_router)
+app.include_router(admin_router)
 
 
 @app.get("/api/health")

@@ -6,6 +6,7 @@ const ApiClient = require("./apiClient");
 const { downloadJobFiles } = require("./downloader");
 const printing = require("./printing");
 const LongPollTransport = require("../realtime/longpoll");
+const WebSocketTransport = require("../realtime/websocket");
 
 let mainWindow = null;
 let transport = null;
@@ -37,11 +38,21 @@ function startTransport() {
   const settings = store.getSettings();
   if (!settings.paired) return;
 
-  transport = new LongPollTransport(
-    apiClient,
-    () => store.getSettings().lastEventId,
-    (id) => store.updateSettings({ lastEventId: id })
-  );
+  if (settings.realtimeTransport === "websocket" && settings.relayUrl) {
+    transport = new WebSocketTransport(
+      settings.relayUrl,
+      settings.shopId,
+      apiClient,
+      () => store.getSettings().lastEventId,
+      (id) => store.updateSettings({ lastEventId: id })
+    );
+  } else {
+    transport = new LongPollTransport(
+      apiClient,
+      () => store.getSettings().lastEventId,
+      (id) => store.updateSettings({ lastEventId: id })
+    );
+  }
 
   transport.on("offline", (reason) => {
     sendToRenderer("realtime:connection", { online: false, reason });
@@ -123,7 +134,15 @@ ipcMain.handle("app:pair", async (_e, { apiBase, shopId, pairingCode }) => {
 });
 
 ipcMain.handle("app:save-settings", async (_e, patch) => {
-  return store.updateSettings(patch);
+  const prev = store.getSettings();
+  const next = store.updateSettings(patch);
+  if (
+    prev.realtimeTransport !== next.realtimeTransport ||
+    prev.relayUrl !== next.relayUrl
+  ) {
+    startTransport();
+  }
+  return next;
 });
 
 ipcMain.handle("app:list-printers", async () => {
@@ -138,6 +157,10 @@ ipcMain.handle("jobs:list", async () => {
     }
   }
   return res.jobs || [];
+});
+
+ipcMain.handle("jobs:summary", async () => {
+  return apiClient.getSummary();
 });
 
 ipcMain.handle("jobs:download", async (_e, job) => {

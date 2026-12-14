@@ -53,6 +53,10 @@ class ApiClient {
   getShop(shopId) {
     return this.request("GET", `/api/shop/${encodeURIComponent(shopId)}`);
   }
+
+  getSummary() {
+    return this.request("GET", "/api/desktop/summary");
+  }
 }
 
 module.exports = ApiClient;

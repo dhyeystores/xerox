@@ -188,3 +188,37 @@ def update_desktop_shop(
         db.shops.update_one({"shop_id": shop["shop_id"]}, {"$set": updates})
     updated = db.shops.find_one({"shop_id": shop["shop_id"]}, {"_id": 0, "device_key_hash": 0})
     return {"shop": updated}
+
+
+@router.get("/desktop/summary")
+def get_daily_summary(shop: dict = Depends(require_desktop_shop)):
+    db = get_db()
+    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    jobs = list(
+        db.jobs.find(
+            {
+                "shop_id": shop["shop_id"],
+                "created_at": {"$gte": today_start},
+            },
+            {"status": 1, "total_price": 1, "payment": 1, "files": 1},
+        )
+    )
+
+    jobs_done = 0
+    pages_printed = 0
+    total_collected = 0.0
+
+    for j in jobs:
+        if j.get("status") in ("ready", "collected"):
+            jobs_done += 1
+            for f in j.get("files", []):
+                copies = int(f.get("options", {}).get("copies") or 1)
+                pages_printed += int(f.get("page_count") or 1) * copies
+        if j.get("payment", {}).get("status") == "paid" or j.get("status") == "collected":
+            total_collected += float(j.get("total_price") or 0)
+
+    return {
+        "jobs_done": jobs_done,
+        "pages_printed": pages_printed,
+        "total_collected": round(total_collected, 2),
+    }
