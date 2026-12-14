@@ -1,5 +1,6 @@
+import hmac
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 from app.config import CRON_SECRET
 from app.db import emit_event, get_db
 from app.media_client import delete_media_urls
@@ -8,9 +9,16 @@ router = APIRouter(prefix="/api", tags=["cron"])
 
 
 @router.get("/cron/cleanup")
-def cleanup_expired(authorization: str = Header(default="")):
-    if CRON_SECRET and authorization != f"Bearer {CRON_SECRET}":
-        raise HTTPException(status_code=401, detail="Unauthorized")
+def cleanup_expired(
+    authorization: str = Header(default=""),
+    key: str = Query(default=""),
+):
+    if CRON_SECRET:
+        expected_bearer = f"Bearer {CRON_SECRET}"
+        bearer_ok = hmac.compare_digest(authorization, expected_bearer)
+        query_ok = hmac.compare_digest(key, CRON_SECRET)
+        if not (bearer_ok or query_ok):
+            raise HTTPException(status_code=401, detail="Unauthorized")
 
     db = get_db()
     now = datetime.now(timezone.utc)

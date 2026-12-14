@@ -36,6 +36,12 @@ uvicorn api.index:app --reload --port 8000
 ```
 Deploy to Vercel from `backend/` (`vercel --prod`) and set the same env vars in the Vercel dashboard.
 
+### 3b. Hourly Cleanup Cron (`cron-jobs.org`)
+Vercel Hobby allows only daily crons, so schedule an hourly `GET` job on [cron-jobs.org](https://cron-jobs.org):
+- **URL:** `https://<your-vercel-backend>.vercel.app/api/cron/cleanup`
+- **Auth:** Either header `Authorization: Bearer <CRON_SECRET>` or query param `?key=<CRON_SECRET>`
+- **Schedule:** Every 1 hour (`0 * * * *`)
+
 ### 4. Static Customer Web (`web/`)
 Serve `web/` with any static server locally (or deploy to Vercel / Cloudflare Pages):
 ```powershell
