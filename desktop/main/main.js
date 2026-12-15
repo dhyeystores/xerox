@@ -138,9 +138,17 @@ function setupAutoUpdater() {
     });
   });
   autoUpdater.on("error", (err) => {
+    const msg = err?.message || "";
+    if (msg.includes("No published versions") || msg.includes("404")) {
+      sendToRenderer("app:update-status", {
+        state: "latest",
+        message: `No updates published yet (current: v${app.getVersion()}).`,
+      });
+      return;
+    }
     sendToRenderer("app:update-status", {
       state: "error",
-      message: `Update check failed: ${err?.message || "unknown error"}`,
+      message: `Update check failed: ${msg || "unknown error"}`,
     });
   });
 
@@ -259,13 +267,61 @@ ipcMain.handle("analytics:export-csv", async (_e, csvText) => {
 
 ipcMain.handle("app:check-updates", async () => {
   if (app.isPackaged) {
-    await autoUpdater.checkForUpdates();
-    return { ok: true };
+    try {
+      await autoUpdater.checkForUpdates();
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || "";
+      if (msg.includes("No published versions") || msg.includes("404")) {
+        return { ok: true, message: `No updates published yet (current: v${app.getVersion()}).` };
+      }
+      return { ok: false, message: `Could not check updates: ${msg}` };
+    }
   }
   return {
     ok: true,
     dev: true,
     message: `Dev mode (v${app.getVersion()}). Remote auto-update runs in packaged .exe via GitHub Releases.`,
+  };
+});
+
+function extractCoordsFromUrl(urlStr) {
+  const patterns = [
+    /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /[?&](?:q|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/,
+  ];
+  for (const re of patterns) {
+    const m = urlStr.match(re);
+    if (m) {
+      return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+    }
+  }
+  return null;
+}
+
+ipcMain.handle("app:resolve-map-link", async (_e, rawUrl) => {
+  const input = (rawUrl || "").trim();
+  if (!input) return { ok: false, error: "Empty link" };
+
+  let coords = extractCoordsFromUrl(input);
+  if (coords) return { ok: true, ...coords, resolvedUrl: input };
+
+  try {
+    const res = await fetch(input, { redirect: "follow" });
+    const finalUrl = res.url || input;
+    coords = extractCoordsFromUrl(finalUrl);
+    if (coords) return { ok: true, ...coords, resolvedUrl: finalUrl };
+
+    const html = await res.text();
+    coords = extractCoordsFromUrl(html);
+    if (coords) return { ok: true, ...coords, resolvedUrl: finalUrl };
+  } catch {
+    // ignore fetch errors
+  }
+  return {
+    ok: false,
+    error: "Could not find coordinates in that link. Open Google Maps, drop a pin on your shop, and copy the share link.",
   };
 });
 

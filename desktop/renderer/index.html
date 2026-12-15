@@ -140,16 +140,16 @@
           <span>Enable Razorpay online checkout</span>
         </label>
 
-        <h3 style="margin:14px 0 6px;">Store Premises Geofence (Optional)</h3>
+        <h3 style="margin:14px 0 6px;">Only Allow Nearby Customers (Shop Location Limit)</h3>
         <label class="toggle-label">
           <input type="checkbox" id="setGeoEnabled" />
-          <span>Only allow uploads inside store radius</span>
+          <span>Only allow uploads when customer is at my shop</span>
         </label>
-        <div class="rates-grid">
-          <div><label>Latitude</label><input type="number" step="0.000001" id="setGeoLat" /></div>
-          <div><label>Longitude</label><input type="number" step="0.000001" id="setGeoLng" /></div>
-          <div><label>Radius (meters)</label><input type="number" min="20" max="10000" id="setGeoRadius" /></div>
-        </div>
+        <label>Google Maps Link of Your Shop</label>
+        <input type="text" id="setGeoMapLink" placeholder="Paste Google Maps share link (e.g. https://maps.app.goo.gl/...)" />
+        <div id="setGeoStatus" class="muted" style="margin-top:4px;"></div>
+        <label>Allowed Distance Around Shop (meters)</label>
+        <input type="number" min="20" max="10000" id="setGeoRadius" value="150" />
 
         <h3 style="margin:14px 0 6px;">Rate Card (₹)</h3>
         <div class="rates-grid">

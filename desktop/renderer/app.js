@@ -179,7 +179,8 @@
           ${job.price_is_estimate ? `<div class="muted">(est.)</div>` : ""}
         </div>
         <div class="job-actions" style="margin-top:0;justify-content:flex-end;">
-          <button class="btn btn-primary btn-sm" data-action="print" data-id="${job.job_id}">Print</button>
+          <button class="btn btn-primary btn-sm" data-action="open_all" data-id="${job.job_id}">Open</button>
+          <button class="btn btn-secondary btn-sm" data-action="print" data-id="${job.job_id}">Quick Print</button>
           ${
             job.payment?.status !== "paid"
               ? `<button class="btn btn-success btn-sm" data-action="mark_paid" data-id="${job.job_id}">Mark Paid</button>`
@@ -247,7 +248,9 @@
       btn.disabled = true;
       btn.classList.add("btn-clicked");
       btn.textContent =
-        action === "print"
+        action === "open_all"
+          ? "Opening..."
+          : action === "print"
           ? "Printing..."
           : action === "mark_paid"
           ? "Saving..."
@@ -257,7 +260,17 @@
     }
 
     try {
-      if (action === "print") {
+      if (action === "open_all") {
+        const fileMap = state.downloadedPaths[job.job_id] || {};
+        const entries = Object.values(fileMap).filter((e) => e && e.ok && e.localPath);
+        if (entries.length === 0) {
+          throw new Error("Files are still downloading. Please wait a moment.");
+        }
+        for (const entry of entries) {
+          await api.openFile(entry.localPath);
+        }
+        await api.updateJob(job.job_id, { status: "printing" }).catch(() => {});
+      } else if (action === "print") {
         if (job.status === "printing") {
           const ok = window.confirm(
             `Job #${job.token_number} is already marked as "printing". Re-print anyway?`
@@ -342,9 +355,10 @@
 
     const gf = state.shop?.geofence || {};
     document.getElementById("setGeoEnabled").checked = Boolean(gf.enabled);
-    document.getElementById("setGeoLat").value = gf.lat ?? 0;
-    document.getElementById("setGeoLng").value = gf.lng ?? 0;
+    document.getElementById("setGeoMapLink").value = gf.map_link || "";
     document.getElementById("setGeoRadius").value = gf.radius_meters ?? 150;
+    document.getElementById("setGeoStatus").textContent =
+      gf.lat && gf.lng ? `Saved shop location: ${Number(gf.lat).toFixed(5)}, ${Number(gf.lng).toFixed(5)}` : "";
 
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
@@ -688,6 +702,25 @@
       binding: Number(document.getElementById("rateBinding").value),
       stapling: Number(document.getElementById("rateStapling").value),
     };
+    const geoEnabled = document.getElementById("setGeoEnabled").checked;
+    const mapLink = document.getElementById("setGeoMapLink").value.trim();
+    let geoLat = state.shop?.geofence?.lat || 0;
+    let geoLng = state.shop?.geofence?.lng || 0;
+
+    if (mapLink) {
+      const resolved = await api.resolveMapLink(mapLink);
+      if (!resolved.ok) {
+        showAlert(resolved.error || "Invalid Google Maps link.");
+        return;
+      }
+      geoLat = resolved.lat;
+      geoLng = resolved.lng;
+      document.getElementById("setGeoStatus").textContent = `Detected: ${geoLat.toFixed(5)}, ${geoLng.toFixed(5)}`;
+    } else if (geoEnabled && (!geoLat || !geoLng)) {
+      showAlert("Please paste your shop's Google Maps link to enable the location limit.");
+      return;
+    }
+
     const res = await api.updateRates({
       name: document.getElementById("setShopName").value.trim(),
       area: document.getElementById("setShopArea").value.trim(),
@@ -695,10 +728,11 @@
       upi_id: document.getElementById("setUpiId").value.trim(),
       razorpay_enabled: document.getElementById("setRazorpay").checked,
       geofence: {
-        enabled: document.getElementById("setGeoEnabled").checked,
-        lat: Number(document.getElementById("setGeoLat").value) || 0,
-        lng: Number(document.getElementById("setGeoLng").value) || 0,
+        enabled: geoEnabled,
+        lat: geoLat,
+        lng: geoLng,
         radius_meters: Math.max(20, Number(document.getElementById("setGeoRadius").value) || 150),
+        map_link: mapLink,
       },
       rates,
     }).catch(() => null);

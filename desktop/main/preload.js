@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   checkForUpdates: () => ipcRenderer.invoke("app:check-updates"),
   downloadUpdate: () => ipcRenderer.invoke("app:download-update"),
   installUpdate: () => ipcRenderer.invoke("app:install-update"),
+  resolveMapLink: (url) => ipcRenderer.invoke("app:resolve-map-link", url),
   onUpdateStatus: (cb) => ipcRenderer.on("app:update-status", (_e, data) => cb(data)),
   downloadJob: (job) => ipcRenderer.invoke("jobs:download", job),
   printJob: (job) => ipcRenderer.invoke("jobs:print", job),

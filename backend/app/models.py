@@ -65,6 +65,7 @@ class GeofenceConfig(BaseModel):
     lat: float = 0.0
     lng: float = 0.0
     radius_meters: int = Field(default=150, ge=20, le=10000)
+    map_link: str = ""
 
 
 class PublicRegisterShopIn(BaseModel):
