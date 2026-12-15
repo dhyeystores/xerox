@@ -36,8 +36,14 @@
     editJobFiles: document.getElementById("editJobFiles"),
     editTotalPrice: document.getElementById("editTotalPrice"),
     closeEditJobBtn: document.getElementById("closeEditJobBtn"),
+    rejectModal: document.getElementById("rejectModal"),
+    rejectModalTitle: document.getElementById("rejectModalTitle"),
+    rejectForm: document.getElementById("rejectForm"),
+    rejectReasonInput: document.getElementById("rejectReasonInput"),
+    closeRejectBtn: document.getElementById("closeRejectBtn"),
   };
   let editingJob = null;
+  let rejectingJob = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -230,9 +236,8 @@
       } else if (action === "collected") {
         await api.markCollected(job.job_id);
       } else if (action === "reject") {
-        const reason = window.prompt("Reason for rejecting this job:", "Cannot print file");
-        if (reason === null) return;
-        await api.updateJob(job.job_id, { status: "rejected", reject_reason: reason });
+        openRejectModal(job);
+        return;
       }
       await loadJobs();
     } catch (err) {
@@ -354,6 +359,31 @@
   els.closePreviewBtn.addEventListener("click", () => els.previewModal.classList.add("hidden"));
   els.closeSettingsBtn.addEventListener("click", () => els.settingsModal.classList.add("hidden"));
   els.closeEditJobBtn.addEventListener("click", () => els.editJobModal.classList.add("hidden"));
+  els.closeRejectBtn.addEventListener("click", () => els.rejectModal.classList.add("hidden"));
+
+  function openRejectModal(job) {
+    rejectingJob = job;
+    els.rejectModalTitle.textContent = `Reject Job #${job.token_number}`;
+    els.rejectReasonInput.value = "Cannot print file";
+    els.rejectModal.classList.remove("hidden");
+    els.rejectReasonInput.focus();
+  }
+
+  els.rejectModal.querySelectorAll("[data-reject-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      els.rejectReasonInput.value = btn.dataset.rejectPreset;
+    });
+  });
+
+  els.rejectForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!rejectingJob) return;
+    const reason = els.rejectReasonInput.value.trim() || "Cannot print file";
+    await api.updateJob(rejectingJob.job_id, { status: "rejected", reject_reason: reason });
+    els.rejectModal.classList.add("hidden");
+    rejectingJob = null;
+    await loadJobs();
+  });
 
   function openEditJobModal(job) {
     editingJob = job;

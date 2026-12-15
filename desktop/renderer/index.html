@@ -169,6 +169,28 @@
     </div>
   </div>
 
+  <!-- Reject Job Modal -->
+  <div id="rejectModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <strong id="rejectModalTitle">Reject Job</strong>
+        <button class="btn btn-secondary btn-sm" id="closeRejectBtn">Close</button>
+      </div>
+      <form id="rejectForm" class="settings-form">
+        <label>Reason for rejecting</label>
+        <input type="text" id="rejectReasonInput" value="Cannot print file" required />
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-reject-preset="Password-protected PDF">Password PDF</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-reject-preset="Corrupted or unreadable file">Corrupted file</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-reject-preset="Shop closing / printer issue">Printer issue</button>
+        </div>
+        <button type="submit" class="btn btn-danger" style="margin-top:16px;width:100%;">
+          Confirm Reject
+        </button>
+      </form>
+    </div>
+  </div>
+
   <script src="app.js"></script>
   <script src="p2pReceiver.js"></script>
 </body>
