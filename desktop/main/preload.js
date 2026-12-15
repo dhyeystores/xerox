@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   clearQueue: (scope) => ipcRenderer.invoke("jobs:clear", scope),
   exportAnalyticsCsv: (csvText) => ipcRenderer.invoke("analytics:export-csv", csvText),
   checkForUpdates: () => ipcRenderer.invoke("app:check-updates"),
+  downloadUpdate: () => ipcRenderer.invoke("app:download-update"),
   installUpdate: () => ipcRenderer.invoke("app:install-update"),
   onUpdateStatus: (cb) => ipcRenderer.on("app:update-status", (_e, data) => cb(data)),
   downloadJob: (job) => ipcRenderer.invoke("jobs:download", job),

@@ -104,7 +104,7 @@ function createWindow() {
 
 function setupAutoUpdater() {
   if (!app.isPackaged) return;
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on("checking-for-update", () => {
@@ -113,7 +113,8 @@ function setupAutoUpdater() {
   autoUpdater.on("update-available", (info) => {
     sendToRenderer("app:update-status", {
       state: "available",
-      message: `Update v${info.version} found — downloading in background...`,
+      version: info.version,
+      message: `Update v${info.version} available`,
     });
   });
   autoUpdater.on("update-not-available", () => {
@@ -125,12 +126,14 @@ function setupAutoUpdater() {
   autoUpdater.on("download-progress", (p) => {
     sendToRenderer("app:update-status", {
       state: "downloading",
+      percent: Math.round(p.percent || 0),
       message: `Downloading update: ${Math.round(p.percent || 0)}%`,
     });
   });
   autoUpdater.on("update-downloaded", (info) => {
     sendToRenderer("app:update-status", {
       state: "ready",
+      version: info.version,
       message: `Update v${info.version} ready to install.`,
     });
   });
@@ -141,7 +144,8 @@ function setupAutoUpdater() {
     });
   });
 
-  autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  autoUpdater.checkForUpdates().catch(() => {});
+  setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 60 * 60 * 1000);
 }
 
 app.whenReady().then(() => {
@@ -263,6 +267,12 @@ ipcMain.handle("app:check-updates", async () => {
     dev: true,
     message: `Dev mode (v${app.getVersion()}). Remote auto-update runs in packaged .exe via GitHub Releases.`,
   };
+});
+
+ipcMain.handle("app:download-update", async () => {
+  if (app.isPackaged) {
+    await autoUpdater.downloadUpdate();
+  }
 });
 
 ipcMain.handle("app:install-update", async () => {

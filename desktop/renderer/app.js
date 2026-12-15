@@ -497,11 +497,35 @@
     }
   });
 
-  els.updateInstallBtn.addEventListener("click", () => api.installUpdate());
+  let updatePhase = "idle"; // "available" | "downloading" | "ready"
 
-  api.onUpdateStatus(({ state: st, message }) => {
+  els.updateInstallBtn.addEventListener("click", () => {
+    if (updatePhase === "available") {
+      updatePhase = "downloading";
+      els.updateInstallBtn.disabled = true;
+      els.updateInstallBtn.textContent = "Downloading...";
+      api.downloadUpdate();
+    } else if (updatePhase === "ready") {
+      api.installUpdate();
+    }
+  });
+
+  api.onUpdateStatus(({ state: st, version, percent, message }) => {
     els.updateStatusText.textContent = message || "";
-    if (st === "ready") {
+    if (st === "available") {
+      updatePhase = "available";
+      els.updateInstallBtn.disabled = false;
+      els.updateInstallBtn.textContent = version ? `Update to v${version}` : "Update App";
+      els.updateInstallBtn.classList.remove("hidden");
+    } else if (st === "downloading") {
+      updatePhase = "downloading";
+      els.updateInstallBtn.disabled = true;
+      els.updateInstallBtn.textContent = `Downloading ${percent || 0}%...`;
+      els.updateInstallBtn.classList.remove("hidden");
+    } else if (st === "ready") {
+      updatePhase = "ready";
+      els.updateInstallBtn.disabled = false;
+      els.updateInstallBtn.textContent = "Restart & Update";
       els.updateInstallBtn.classList.remove("hidden");
     }
   });
