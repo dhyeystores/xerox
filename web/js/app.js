@@ -137,21 +137,18 @@
       loadDirectory(document.getElementById("areaSearchInput").value.trim());
     });
 
-    document.getElementById("useGpsBtn").addEventListener("click", () => {
-      if (!navigator.geolocation) {
-        return showError("GPS is not supported by your browser.");
+    document.getElementById("useGpsBtn").addEventListener("click", async () => {
+      try {
+        clearError();
+        const loc = await requestBrowserLocation();
+        loadDirectory(
+          document.getElementById("areaSearchInput").value.trim(),
+          loc.lat,
+          loc.lng
+        );
+      } catch (err) {
+        showError(err.message);
       }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          clearError();
-          loadDirectory(
-            document.getElementById("areaSearchInput").value.trim(),
-            pos.coords.latitude,
-            pos.coords.longitude
-          );
-        },
-        () => showError("Location permission denied. You can search by area name instead.")
-      );
     });
 
     const regForm = document.getElementById("registerShopForm");
@@ -159,17 +156,15 @@
       regForm.classList.toggle("hidden");
     });
 
-    document.getElementById("regGpsBtn").addEventListener("click", () => {
-      if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          state.regLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          document.getElementById("regGpsStatus").textContent = "GPS attached";
-        },
-        () => {
-          document.getElementById("regGpsStatus").textContent = "Location denied";
-        }
-      );
+    document.getElementById("regGpsBtn").addEventListener("click", async () => {
+      try {
+        clearError();
+        state.regLoc = await requestBrowserLocation();
+        document.getElementById("regGpsStatus").textContent = "GPS attached ✓";
+      } catch (err) {
+        document.getElementById("regGpsStatus").textContent = "Permission needed";
+        showError(err.message);
+      }
     });
 
     regForm.addEventListener("submit", async (e) => {
@@ -308,21 +303,45 @@
     }
   }
 
-  function getCustomerLocation() {
-    return new Promise((resolve, reject) => {
-      if (state.customerLoc) return resolve(state.customerLoc);
-      if (!navigator.geolocation) {
-        return reject(new Error("Location is required by this shop, but your browser does not support GPS."));
+  async function requestBrowserLocation() {
+    if (!navigator.geolocation) {
+      throw new Error("GPS is not supported by your browser.");
+    }
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const perm = await navigator.permissions.query({ name: "geolocation" });
+        if (perm.state === "denied") {
+          throw new Error(
+            "Location permission is blocked in your browser. Tap the lock/settings icon next to the address bar, set Location to Allow, and try again."
+          );
+        }
+      } catch (e) {
+        if (e.message && e.message.includes("Location permission is blocked")) throw e;
       }
+    }
+    return new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          state.customerLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          resolve(state.customerLoc);
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        (err) => {
+          if (err && err.code === 1) {
+            reject(
+              new Error(
+                "Location access was denied. Tap the lock/settings icon in the address bar, set Location to Allow, and try again."
+              )
+            );
+          } else {
+            reject(new Error("Could not detect your GPS location. Please turn on device location and try again."));
+          }
         },
-        () => reject(new Error("Please allow location access — this shop only accepts uploads from store premises.")),
         { enableHighAccuracy: true, timeout: 10000 }
       );
     });
+  }
+
+  async function getCustomerLocation() {
+    if (state.customerLoc) return state.customerLoc;
+    state.customerLoc = await requestBrowserLocation();
+    return state.customerLoc;
   }
 
   async function processFile(item) {
