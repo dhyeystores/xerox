@@ -748,6 +748,42 @@
           new window.QRCode(upiQrEl, { text: upiUri, width: 160, height: 160 });
         }
         upiPayBox.classList.remove("hidden");
+
+        const proofInput = document.getElementById("doneProofInput");
+        const proofStatus = document.getElementById("doneProofStatus");
+        if (proofInput) {
+          proofInput.onchange = async (evt) => {
+            const file = evt.target.files?.[0];
+            if (!file) return;
+            proofStatus.textContent = "Uploading screenshot...";
+            try {
+              const tRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  shop_id: state.shop.shop_id,
+                  customer_lat: state.customerLoc ? state.customerLoc.lat : null,
+                  customer_lng: state.customerLoc ? state.customerLoc.lng : null,
+                }),
+              });
+              if (!tRes.ok) throw new Error("Could not get upload ticket");
+              const { ticket, upload_url } = await tRes.json();
+              const targetUrl = upload_url.startsWith("/") ? `${cfg.API_BASE}${upload_url}` : upload_url;
+              const up = await window.MediaClient.uploadFile(targetUrl, ticket, file);
+              const pRes = await fetch(`${cfg.API_BASE}/api/jobs/${encodeURIComponent(data.job_id)}/payment-proof`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ screenshot_url: up.url }),
+              });
+              if (!pRes.ok) throw new Error("Failed to attach screenshot");
+              proofStatus.textContent = "Payment screenshot sent to shop ✓";
+              proofStatus.style.color = "#059669";
+            } catch (err) {
+              proofStatus.textContent = err.message || "Failed to upload screenshot";
+              proofStatus.style.color = "#dc2626";
+            }
+          };
+        }
       } else {
         upiPayBox.classList.add("hidden");
       }

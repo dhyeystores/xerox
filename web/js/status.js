@@ -26,6 +26,7 @@
   let lastUpiRendered = "";
   let prevStatus = null;
   let audioCtx = null;
+  let currentShopId = "";
 
   function unlockAudio() {
     try {
@@ -235,6 +236,7 @@
 
       els.totalPrice.textContent = `₹${Number(job.total_price).toFixed(2)}`;
       els.estimateNote.classList.toggle("hidden", !job.price_is_estimate);
+      if (job.shop_id) currentShopId = job.shop_id;
       if (els.printAnotherLink && job.shop_id) {
         els.printAnotherLink.href = `/?shop=${encodeURIComponent(job.shop_id)}`;
       }
@@ -256,6 +258,11 @@
             new window.QRCode(els.readyUpiQr, { text: upiUrl, width: 150, height: 150 });
           }
         }
+        const proofStatusEl = document.getElementById("statusProofStatus");
+        if (job.payment?.screenshot_url && proofStatusEl && !proofStatusEl.textContent) {
+          proofStatusEl.textContent = "Payment screenshot sent ✓";
+          proofStatusEl.style.color = "#059669";
+        }
       }
 
       els.errorBox.classList.add("hidden");
@@ -264,6 +271,37 @@
       els.errorBox.classList.remove("hidden");
     }
   }
+
+  const statusProofInput = document.getElementById("statusProofInput");
+  const statusProofStatus = document.getElementById("statusProofStatus");
+  statusProofInput?.addEventListener("change", async (evt) => {
+    const file = evt.target.files?.[0];
+    if (!file || !jobId || !currentShopId) return;
+    statusProofStatus.textContent = "Uploading screenshot...";
+    try {
+      const tRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shop_id: currentShopId }),
+      });
+      if (!tRes.ok) throw new Error("Could not get upload ticket");
+      const { ticket, upload_url } = await tRes.json();
+      const targetUrl = upload_url.startsWith("/") ? `${cfg.API_BASE}${upload_url}` : upload_url;
+      const up = await window.MediaClient.uploadFile(targetUrl, ticket, file);
+      const pRes = await fetch(`${cfg.API_BASE}/api/jobs/${encodeURIComponent(jobId)}/payment-proof`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ screenshot_url: up.url }),
+      });
+      if (!pRes.ok) throw new Error("Failed to attach screenshot");
+      statusProofStatus.textContent = "Payment screenshot sent to shop ✓";
+      statusProofStatus.style.color = "#059669";
+      refresh();
+    } catch (err) {
+      statusProofStatus.textContent = err.message || "Failed to upload screenshot";
+      statusProofStatus.style.color = "#dc2626";
+    }
+  });
 
   refresh();
   setInterval(refresh, 5000);

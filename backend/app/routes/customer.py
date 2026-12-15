@@ -25,6 +25,7 @@ from app.config import (
 from app.db import emit_event, get_db, next_token_number
 from app.models import CreateJobIn, PublicRegisterShopIn, UploadTicketIn, VisitIn
 from app.pricing import calculate_file_price
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/api", tags=["customer"])
 
@@ -439,3 +440,31 @@ def get_job_status(job_id: str):
         "created_at": job["created_at"].isoformat(),
         "updated_at": job["updated_at"].isoformat(),
     }
+
+
+class PaymentProofIn(BaseModel):
+    screenshot_url: str
+
+
+@router.post("/jobs/{job_id}/payment-proof")
+def attach_payment_proof(job_id: str, body: PaymentProofIn):
+    if not body.screenshot_url.startswith(f"{MEDIA_BASE}/"):
+        raise HTTPException(status_code=400, detail="Invalid screenshot_url origin")
+    db = get_db()
+    job = db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    now = datetime.now(timezone.utc)
+    db.jobs.update_one(
+        {"job_id": job_id},
+        {
+            "$set": {
+                "payment.screenshot_url": body.screenshot_url,
+                "payment.proof_uploaded_at": now.isoformat(),
+                "updated_at": now,
+            }
+        },
+    )
+    emit_event(db, job["shop_id"], "job_updated", job_id)
+    return {"ok": True}

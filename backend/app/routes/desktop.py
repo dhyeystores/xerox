@@ -158,6 +158,9 @@ def mark_job_collected(job_id: str, shop: dict = Depends(require_desktop_shop)):
         raise HTTPException(status_code=404, detail="Job not found")
 
     urls = [f.get("media_url") for f in job.get("files", []) if f.get("media_url")]
+    proof_url = (job.get("payment") or {}).get("screenshot_url")
+    if proof_url:
+        urls.append(proof_url)
     delete_result = {"success": True, "deleted": 0}
     if urls:
         try:
@@ -396,6 +399,9 @@ def clear_desktop_queue(body: ClearQueueIn, shop: dict = Depends(require_desktop
         for f in j.get("files", []):
             if f.get("media_url") and not f["media_url"].startswith("p2p://"):
                 urls.append(f["media_url"])
+        proof_url = (j.get("payment") or {}).get("screenshot_url")
+        if proof_url:
+            urls.append(proof_url)
 
     if urls:
         try:

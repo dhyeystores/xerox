@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Platform Admin — PrintShop</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .admin-wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi-card { background: var(--card); border-radius: var(--radius); padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .kpi-val { font-size: 1.45rem; font-weight: 800; color: var(--primary); margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 700; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <div class="header-card">
+      <div>
+        <h1 class="shop-title">PrintShop Platform Admin</h1>
+        <div class="file-meta">Manage all stationary shops, pairing codes, jobs, and cleanup</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary btn-sm hidden" id="adminRefreshBtn">Refresh</button>
+        <button class="btn btn-secondary btn-sm hidden" id="adminCleanupBtn">Run Cleanup Now</button>
+        <button class="btn btn-secondary btn-sm hidden" id="adminLogoutBtn">Logout</button>
+      </div>
+    </div>
+
+    <div id="adminAlert" class="alert alert-error hidden"></div>
+    <div id="adminInfo" class="alert alert-info hidden"></div>
+
+    <!-- Login Card -->
+    <div id="adminLoginCard" class="card" style="max-width:420px;margin:40px auto;">
+      <h2>Admin Sign In</h2>
+      <form id="adminLoginForm">
+        <label for="adminSecretInput">Admin Secret</label>
+        <input type="password" id="adminSecretInput" required placeholder="Enter ADMIN_SECRET" style="margin-bottom:12px;" />
+        <button type="submit" class="btn btn-primary">Unlock Admin Panel</button>
+      </form>
+    </div>
+
+    <!-- Main Admin Dashboard -->
+    <div id="adminDashboard" class="hidden">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <!-- Create Shop -->
+      <div class="card">
+        <h2>Create / Onboard New Shop</h2>
+        <form id="createShopForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;">
+          <div><label>Shop ID *</label><input type="text" id="newShopId" required placeholder="e.g. patel-xerox" /></div>
+          <div><label>Shop Name *</label><input type="text" id="newShopName" required placeholder="Patel Xerox" /></div>
+          <div><label>Area</label><input type="text" id="newShopArea" placeholder="Navrangpura" /></div>
+          <div><label>Owner Phone *</label><input type="tel" id="newShopPhone" required placeholder="9876543210" /></div>
+          <div><label>UPI ID</label><input type="text" id="newShopUpi" placeholder="name@oksbi" /></div>
+          <div><button type="submit" class="btn btn-primary">Create / Reset Pair</button></div>
+        </form>
+      </div>
+
+      <!-- Shops Table -->
+      <div class="card" style="overflow-x:auto;">
+        <h2>Registered Shops</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Shop</th>
+              <th>Area &amp; Phone</th>
+              <th>Status</th>
+              <th>Jobs</th>
+              <th>Revenue</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="shopsTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Recent Jobs -->
+      <div class="card" style="overflow-x:auto;">
+        <h2>Recent Jobs Across All Shops</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Shop</th>
+              <th>Customer</th>
+              <th>Status</th>
+              <th>Payment</th>
+              <th>Price</th>
+              <th>Note / Reason</th>
+            </tr>
+          </thead>
+          <tbody id="jobsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

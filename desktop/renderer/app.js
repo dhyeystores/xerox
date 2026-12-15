@@ -182,6 +182,11 @@
           <button class="btn btn-primary btn-sm" data-action="open_all" data-id="${job.job_id}">Open</button>
           <button class="btn btn-secondary btn-sm" data-action="print" data-id="${job.job_id}">Quick Print</button>
           ${
+            job.payment?.screenshot_url
+              ? `<button class="btn btn-secondary btn-sm" data-proof="${escapeHtml(job.payment.screenshot_url)}" data-token="${job.token_number}">Payment Proof</button>`
+              : ""
+          }
+          ${
             job.payment?.status !== "paid"
               ? `<button class="btn btn-success btn-sm" data-action="mark_paid" data-id="${job.job_id}">Mark Paid</button>`
               : ""
@@ -210,6 +215,14 @@
 
       row.querySelectorAll("[data-action]").forEach((btn) => {
         btn.addEventListener("click", () => handleJobAction(btn.dataset.action, job, btn));
+      });
+
+      row.querySelectorAll("[data-proof]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          els.previewTitle.textContent = `Payment Screenshot — Token #${btn.dataset.token}`;
+          els.previewBody.innerHTML = `<img src="${escapeHtml(btn.dataset.proof)}" alt="Payment Proof" />`;
+          els.previewModal.classList.remove("hidden");
+        });
       });
 
       els.jobsGrid.appendChild(row);

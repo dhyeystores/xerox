@@ -48,6 +48,11 @@
           Open UPI App to Pay
         </a>
       </div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);text-align:left;">
+        <label for="statusProofInput">Attach Payment Screenshot (JPG/PNG)</label>
+        <input type="file" id="statusProofInput" accept=".jpg,.jpeg,.png" />
+        <div id="statusProofStatus" class="file-meta" style="margin-top:4px;"></div>
+      </div>
     </div>
 
     <div class="card" id="timelineCard">
@@ -92,6 +97,7 @@
   </div>
 
   <script src="js/config.js"></script>
+  <script src="js/mediaClient.js"></script>
   <script src="js/status.js"></script>
 </body>
 </html>

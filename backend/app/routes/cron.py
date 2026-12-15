@@ -39,6 +39,9 @@ def cleanup_expired(
         for f in job.get("files", []):
             if f.get("media_url"):
                 urls_to_delete.append(f["media_url"])
+        proof_url = (job.get("payment") or {}).get("screenshot_url")
+        if proof_url:
+            urls_to_delete.append(proof_url)
 
     delete_result = {"success": True, "deleted": 0}
     if urls_to_delete:
