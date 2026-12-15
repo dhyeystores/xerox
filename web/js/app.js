@@ -7,6 +7,7 @@
     shop: null,
     files: [], // { id, file, ext, size, status, progress, error, mediaUrl, pageCount, source, pagesKnown, options }
     activeStep: 0,
+    customerLoc: null,
     idempotencyKey: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
   };
 
@@ -155,8 +156,28 @@
     }
   }
 
+  function getCustomerLocation() {
+    return new Promise((resolve, reject) => {
+      if (state.customerLoc) return resolve(state.customerLoc);
+      if (!navigator.geolocation) {
+        return reject(new Error("Location is required by this shop, but your browser does not support GPS."));
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.customerLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          resolve(state.customerLoc);
+        },
+        () => reject(new Error("Please allow location access — this shop only accepts uploads from store premises.")),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+  }
+
   async function processFile(item) {
     try {
+      if (state.shop?.geofence?.enabled) {
+        await getCustomerLocation();
+      }
       const countRes = await window.PageCounter.countPages(item.file, item.ext);
       item.pageCount = countRes.pageCount;
       item.source = countRes.source;
@@ -167,7 +188,11 @@
       const ticketRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shop_id: state.shop.shop_id }),
+        body: JSON.stringify({
+          shop_id: state.shop.shop_id,
+          customer_lat: state.customerLoc ? state.customerLoc.lat : null,
+          customer_lng: state.customerLoc ? state.customerLoc.lng : null,
+        }),
       });
       if (!ticketRes.ok) {
         const errData = await ticketRes.json().catch(() => ({}));
@@ -464,6 +489,8 @@
         customer_phone: document.getElementById("customerPhone").value.trim(),
         notes: document.getElementById("customerNotes").value.trim(),
         payment_mode: document.getElementById("paymentMode").value,
+        customer_lat: state.customerLoc ? state.customerLoc.lat : null,
+        customer_lng: state.customerLoc ? state.customerLoc.lng : null,
         files: readyFiles.map((f) => ({
           original_name: f.file.name,
           ext: f.ext,

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import re
 import time
 import uuid
@@ -33,6 +34,33 @@ def sanitize_filename(name: str) -> str:
     return cleaned[:140] or "document"
 
 
+def _haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def _check_geofence(shop: dict, lat: float | None, lng: float | None):
+    gf = shop.get("geofence") or {}
+    if not gf.get("enabled"):
+        return
+    if lat is None or lng is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Location permission is required because this shop only accepts uploads from store premises.",
+        )
+    dist = _haversine_meters(lat, lng, float(gf.get("lat", 0)), float(gf.get("lng", 0)))
+    radius = int(gf.get("radius_meters", 150))
+    if dist > radius:
+        raise HTTPException(
+            status_code=403,
+            detail=f"You appear to be {int(dist)}m away. Uploads are only allowed within {radius}m of the shop.",
+        )
+
+
 @router.get("/shop/{shop_id}")
 def get_shop(shop_id: str):
     db = get_db()
@@ -46,6 +74,7 @@ def get_shop(shop_id: str):
         "rates": shop.get("rates", {}),
         "upi_id": shop.get("upi_id", ""),
         "razorpay_enabled": bool(shop.get("razorpay_enabled", False)),
+        "geofence": shop.get("geofence", {"enabled": False}),
         "max_file_mb": MAX_FILE_MB,
     }
 
@@ -58,6 +87,7 @@ def create_upload_ticket(body: UploadTicketIn, request: Request):
         raise HTTPException(status_code=404, detail="Shop not found")
     if not shop.get("is_open", True):
         raise HTTPException(status_code=403, detail="Shop is currently closed")
+    _check_geofence(shop, body.customer_lat, body.customer_lng)
 
     client_ip = request.client.host if request.client else "unknown"
     window_start = datetime.now(timezone.utc) - timedelta(minutes=10)
@@ -165,6 +195,7 @@ def create_job(body: CreateJobIn):
         raise HTTPException(status_code=404, detail="Shop not found")
     if not shop.get("is_open", True):
         raise HTTPException(status_code=403, detail="Shop is currently closed")
+    _check_geofence(shop, body.customer_lat, body.customer_lng)
 
     rates = shop.get("rates", {})
     processed_files = []

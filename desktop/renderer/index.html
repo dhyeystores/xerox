@@ -122,6 +122,17 @@
           <span>Enable Razorpay online checkout</span>
         </label>
 
+        <h3 style="margin:14px 0 6px;">Store Premises Geofence (Optional)</h3>
+        <label class="toggle-label">
+          <input type="checkbox" id="setGeoEnabled" />
+          <span>Only allow uploads inside store radius</span>
+        </label>
+        <div class="rates-grid">
+          <div><label>Latitude</label><input type="number" step="0.000001" id="setGeoLat" /></div>
+          <div><label>Longitude</label><input type="number" step="0.000001" id="setGeoLng" /></div>
+          <div><label>Radius (meters)</label><input type="number" min="20" max="10000" id="setGeoRadius" /></div>
+        </div>
+
         <h3 style="margin:14px 0 6px;">Rate Card (₹)</h3>
         <div class="rates-grid">
           <div><label>B/W Single</label><input type="number" step="0.5" id="rateBwSingle" /></div>

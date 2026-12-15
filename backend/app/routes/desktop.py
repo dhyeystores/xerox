@@ -190,6 +190,8 @@ def update_desktop_shop(
         updates["razorpay_enabled"] = body.razorpay_enabled
     if body.rates is not None:
         updates["rates"] = body.rates
+    if body.geofence is not None:
+        updates["geofence"] = body.geofence.model_dump()
     if updates:
         db.shops.update_one({"shop_id": shop["shop_id"]}, {"$set": updates})
     updated = db.shops.find_one({"shop_id": shop["shop_id"]}, {"_id": 0, "device_key_hash": 0})

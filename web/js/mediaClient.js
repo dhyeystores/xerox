@@ -1,4 +1,21 @@
 window.MediaClient = {
+  friendlyHttpError(status, serverMsg) {
+    const maxMb = (window.APP_CONFIG && window.APP_CONFIG.MAX_FILE_MB) || 4;
+    if (status === 413) {
+      return `File is over ${maxMb} MB limit. Please compress or split it, or share it with the shop directly.`;
+    }
+    if (status === 401 || status === 403) {
+      return serverMsg || "Upload session expired. Please remove the file and try again.";
+    }
+    if (status === 429) {
+      return "Too many uploads right now. Please wait a minute and try again.";
+    }
+    if (status >= 500) {
+      return "Upload server is temporarily busy. Please try again in a moment.";
+    }
+    return serverMsg || `Upload could not be completed (error ${status}).`;
+  },
+
   uploadFile(uploadUrl, ticket, file, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -12,29 +29,26 @@ window.MediaClient = {
       };
 
       xhr.onload = () => {
-        if (xhr.status === 413) {
-          const maxMb = (window.APP_CONFIG && window.APP_CONFIG.MAX_FILE_MB) || 4;
-          reject(
-            new Error(
-              `File is over ${maxMb} MB limit. Please compress or split it, or share it with the shop directly.`
-            )
-          );
+        let data = null;
+        try {
+          data = JSON.parse(xhr.responseText || "{}");
+        } catch {
+          data = null;
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300 && data && data.success && data.url) {
+          resolve(data);
           return;
         }
-        try {
-          const data = JSON.parse(xhr.responseText || "{}");
-          if (xhr.status >= 200 && xhr.status < 300 && data.success && data.url) {
-            resolve(data);
-          } else {
-            reject(new Error(data.error || data.detail || `Upload failed (${xhr.status})`));
-          }
-        } catch {
-          reject(new Error(`Server error (${xhr.status}) while uploading file`));
-        }
+
+        const serverMsg = (data && (data.error || data.detail)) || "";
+        reject(new Error(this.friendlyHttpError(xhr.status, serverMsg)));
       };
 
-      xhr.onerror = () => reject(new Error("Network error while uploading file"));
-      xhr.ontimeout = () => reject(new Error("Upload timed out"));
+      xhr.onerror = () =>
+        reject(new Error("Could not reach the upload server. Check your internet connection."));
+      xhr.ontimeout = () =>
+        reject(new Error("Upload timed out on a slow connection. Please try again."));
 
       const form = new FormData();
       form.append("file", file, file.name);

@@ -286,6 +286,12 @@
     document.getElementById("setUpiId").value = state.shop?.upi_id || "";
     document.getElementById("setRazorpay").checked = Boolean(state.shop?.razorpay_enabled);
 
+    const gf = state.shop?.geofence || {};
+    document.getElementById("setGeoEnabled").checked = Boolean(gf.enabled);
+    document.getElementById("setGeoLat").value = gf.lat ?? 0;
+    document.getElementById("setGeoLng").value = gf.lng ?? 0;
+    document.getElementById("setGeoRadius").value = gf.radius_meters ?? 150;
+
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
     document.getElementById("rateBwDouble").value = r.bw_double ?? 2;
@@ -432,6 +438,12 @@
       name: document.getElementById("setShopName").value.trim(),
       upi_id: document.getElementById("setUpiId").value.trim(),
       razorpay_enabled: document.getElementById("setRazorpay").checked,
+      geofence: {
+        enabled: document.getElementById("setGeoEnabled").checked,
+        lat: Number(document.getElementById("setGeoLat").value) || 0,
+        lng: Number(document.getElementById("setGeoLng").value) || 0,
+        radius_meters: Math.max(20, Number(document.getElementById("setGeoRadius").value) || 150),
+      },
       rates,
     }).catch(() => null);
     if (res?.shop) {
