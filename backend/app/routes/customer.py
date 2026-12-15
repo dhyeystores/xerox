@@ -206,12 +206,13 @@ def create_job(body: CreateJobIn):
         ext = f.ext.lower().lstrip(".")
         if ext in BLOCKED_EXTENSIONS or ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=400, detail=f"File type .{ext} is not allowed")
-        if f.size > MAX_FILE_BYTES:
+        is_p2p = f.media_url.startswith("p2p://")
+        if not is_p2p and f.size > MAX_FILE_BYTES:
             raise HTTPException(
                 status_code=400,
                 detail=f"File exceeds {MAX_FILE_MB} MB limit",
             )
-        if not f.media_url.startswith(f"{MEDIA_BASE}/"):
+        if not is_p2p and not f.media_url.startswith(f"{MEDIA_BASE}/"):
             raise HTTPException(status_code=400, detail="Invalid media_url origin")
 
         file_dict = {

@@ -13,6 +13,7 @@ from app.routes.desktop import router as desktop_router
 from app.routes.cron import router as cron_router
 from app.routes.payments import router as payments_router
 from app.routes.admin import router as admin_router
+from app.routes.p2p import router as p2p_router
 
 app = FastAPI(title="Print Shop API", version="1.0.0")
 
@@ -29,6 +30,7 @@ app.include_router(desktop_router)
 app.include_router(cron_router)
 app.include_router(payments_router)
 app.include_router(admin_router)
+app.include_router(p2p_router)
 
 
 @app.get("/api/health")

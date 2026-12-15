@@ -57,6 +57,14 @@ class ApiClient {
   getSummary() {
     return this.request("GET", "/api/desktop/summary");
   }
+
+  getP2POffer(sessionId) {
+    return this.request("GET", `/api/p2p/offer/${encodeURIComponent(sessionId)}`);
+  }
+
+  postP2PAnswer(sessionId, answer) {
+    return this.request("POST", `/api/p2p/answer/${encodeURIComponent(sessionId)}`, { answer });
+  }
 }
 
 module.exports = ApiClient;

@@ -3,7 +3,7 @@ const path = require("path");
 const { app, BrowserWindow, ipcMain, Notification, dialog, shell } = require("electron");
 const store = require("./store");
 const ApiClient = require("./apiClient");
-const { downloadJobFiles } = require("./downloader");
+const { downloadJobFiles, saveP2PFile } = require("./downloader");
 const printing = require("./printing");
 const LongPollTransport = require("../realtime/longpoll");
 const WebSocketTransport = require("../realtime/websocket");
@@ -64,6 +64,15 @@ function startTransport() {
   });
 
   transport.on("event", async (ev) => {
+    if (ev.type === "p2p_offer") {
+      try {
+        const data = await apiClient.getP2POffer(ev.job_id);
+        sendToRenderer("p2p:offer", data);
+      } catch {
+        // ignore expired/missing p2p session
+      }
+      return;
+    }
     if (ev.type === "new_job") {
       if (store.getSettings().soundEnabled && Notification.isSupported()) {
         new Notification({
@@ -246,4 +255,13 @@ ipcMain.handle("dialog:pick-file", async () => {
     filters: [{ name: "Executables", extensions: ["exe"] }],
   });
   return res.canceled ? null : res.filePaths[0];
+});
+
+ipcMain.handle("p2p:answer", async (_e, { sessionId, answer }) => {
+  return apiClient.postP2PAnswer(sessionId, answer);
+});
+
+ipcMain.handle("p2p:save-file", async (_e, { sessionId, originalName, ext, bytes }) => {
+  const settings = store.getSettings();
+  return saveP2PFile(sessionId, originalName, ext, bytes, settings.downloadDir);
 });

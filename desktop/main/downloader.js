@@ -106,7 +106,17 @@ async function downloadJobFiles(job, downloadRoot) {
     const destPath = path.join(tokenDir, safeName);
 
     try {
-      if (!fs.existsSync(destPath) || (f.size && fs.statSync(destPath).size !== f.size)) {
+      if (f.media_url && f.media_url.startsWith("p2p://")) {
+        const rel = f.media_url.slice("p2p://".length);
+        const [sessionId, ...nameParts] = rel.split("/");
+        const p2pName = sanitizeFilename(nameParts.join("/"));
+        const p2pPath = path.join(downloadRoot, "p2p", sanitizeFilename(sessionId), p2pName);
+        if (!fs.existsSync(p2pPath)) {
+          throw new Error("P2P file not found on disk");
+        }
+        fs.mkdirSync(tokenDir, { recursive: true });
+        fs.copyFileSync(p2pPath, destPath);
+      } else if (!fs.existsSync(destPath) || (f.size && fs.statSync(destPath).size !== f.size)) {
         await downloadFileWithRetry(f.media_url, destPath, f.size);
       }
       if (!verifyMagicBytes(destPath, ext)) {
@@ -140,4 +150,26 @@ async function downloadJobFiles(job, downloadRoot) {
   return results;
 }
 
-module.exports = { downloadJobFiles, verifyMagicBytes };
+function saveP2PFile(sessionId, originalName, ext, buffer, downloadRoot) {
+  const cleanExt = (ext || "").toLowerCase().replace(/^\./, "");
+  if (!ALLOWED_EXTS.has(cleanExt)) {
+    return { ok: false, error: `Blocked extension .${cleanExt}` };
+  }
+  const safeSession = sanitizeFilename(sessionId);
+  const safeName = sanitizeFilename(originalName);
+  const destPath = path.join(downloadRoot, "p2p", safeSession, safeName);
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  fs.writeFileSync(destPath, Buffer.from(buffer));
+
+  if (!verifyMagicBytes(destPath, cleanExt)) {
+    fs.unlinkSync(destPath);
+    return { ok: false, error: "File signature failed safety check" };
+  }
+  return {
+    ok: true,
+    localPath: destPath,
+    media_url: `p2p://${safeSession}/${safeName}`,
+  };
+}
+
+module.exports = { downloadJobFiles, verifyMagicBytes, saveP2PFile };

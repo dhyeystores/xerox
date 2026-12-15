@@ -19,4 +19,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   onEvent: (cb) => ipcRenderer.on("realtime:event", (_e, data) => cb(data)),
   onConnection: (cb) => ipcRenderer.on("realtime:connection", (_e, data) => cb(data)),
   onDownloadMap: (cb) => ipcRenderer.on("jobs:downloaded", (_e, data) => cb(data)),
+  onP2POffer: (cb) => ipcRenderer.on("p2p:offer", (_e, data) => cb(data)),
+  sendP2PAnswer: (sessionId, answer) => ipcRenderer.invoke("p2p:answer", { sessionId, answer }),
+  saveP2PFile: (payload) => ipcRenderer.invoke("p2p:save-file", payload),
 });

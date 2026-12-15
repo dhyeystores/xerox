@@ -125,12 +125,6 @@
         showError(`Unsupported file type ".${ext}" (${file.name}).`);
         continue;
       }
-      if (file.size > maxBytes) {
-        showError(
-          `File "${file.name}" is over ${cfg.MAX_FILE_MB} MB. Please compress or split it, or share it with the shop directly.`
-        );
-        continue;
-      }
       if (file.size === 0) {
         showError(`File "${file.name}" is empty.`);
         continue;
@@ -183,34 +177,64 @@
       item.source = countRes.source;
       item.pagesKnown = countRes.pagesKnown;
       item.status = "uploading";
+      item.transport = "p2p";
       renderAll();
 
-      const ticketRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          shop_id: state.shop.shop_id,
-          customer_lat: state.customerLoc ? state.customerLoc.lat : null,
-          customer_lng: state.customerLoc ? state.customerLoc.lng : null,
-        }),
-      });
-      if (!ticketRes.ok) {
-        const errData = await ticketRes.json().catch(() => ({}));
-        throw new Error(errData.detail || "Failed to get upload ticket");
-      }
-      const { ticket, upload_url } = await ticketRes.json();
-      const targetUploadUrl = upload_url.startsWith("/") ? `${cfg.API_BASE}${upload_url}` : upload_url;
-
-      const uploadRes = await window.MediaClient.uploadFile(
-        targetUploadUrl,
-        ticket,
-        item.file,
-        (pct) => {
-          item.progress = pct;
-          const bar = document.getElementById(`prog-${item.id}`);
-          if (bar) bar.style.width = `${pct}%`;
+      let uploadRes = null;
+      if (window.P2PClient) {
+        try {
+          uploadRes = await window.P2PClient.sendFile(
+            cfg.API_BASE,
+            state.shop.shop_id,
+            item.file,
+            item.ext,
+            (pct) => {
+              item.progress = pct;
+              const bar = document.getElementById(`prog-${item.id}`);
+              if (bar) bar.style.width = `${pct}%`;
+            }
+          );
+        } catch {
+          uploadRes = null; // Fall back to Cloud upload automatically
         }
-      );
+      }
+
+      if (!uploadRes) {
+        const maxBytes = cfg.MAX_FILE_MB * 1024 * 1024;
+        if (item.file.size > maxBytes) {
+          throw new Error(
+            `File is over ${cfg.MAX_FILE_MB} MB cloud limit and P2P could not connect. Please compress or split it, or try again at the shop.`
+          );
+        }
+        item.transport = "cloud";
+        item.progress = 0;
+        const ticketRes = await fetch(`${cfg.API_BASE}/api/upload-ticket`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            shop_id: state.shop.shop_id,
+            customer_lat: state.customerLoc ? state.customerLoc.lat : null,
+            customer_lng: state.customerLoc ? state.customerLoc.lng : null,
+          }),
+        });
+        if (!ticketRes.ok) {
+          const errData = await ticketRes.json().catch(() => ({}));
+          throw new Error(errData.detail || "Failed to get upload ticket");
+        }
+        const { ticket, upload_url } = await ticketRes.json();
+        const targetUploadUrl = upload_url.startsWith("/") ? `${cfg.API_BASE}${upload_url}` : upload_url;
+
+        uploadRes = await window.MediaClient.uploadFile(
+          targetUploadUrl,
+          ticket,
+          item.file,
+          (pct) => {
+            item.progress = pct;
+            const bar = document.getElementById(`prog-${item.id}`);
+            if (bar) bar.style.width = `${pct}%`;
+          }
+        );
+      }
 
       item.mediaUrl = uploadRes.url;
       item.progress = 100;
@@ -237,9 +261,9 @@
         item.status === "counting"
           ? "Reading pages..."
           : item.status === "uploading"
-          ? `Uploading (${item.progress}%)...`
+          ? `Sending (${item.transport === "p2p" ? "P2P" : "Cloud"} ${item.progress}%)...`
           : item.status === "ready"
-          ? `${item.pageCount} page(s) (${item.source})`
+          ? `${item.pageCount} page(s) (${item.source}) • ${item.transport === "p2p" ? "P2P" : "Cloud"}`
           : `Error: ${item.error}`;
 
       div.innerHTML = `
