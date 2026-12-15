@@ -41,9 +41,23 @@
     rejectForm: document.getElementById("rejectForm"),
     rejectReasonInput: document.getElementById("rejectReasonInput"),
     closeRejectBtn: document.getElementById("closeRejectBtn"),
+    clearDataBtn: document.getElementById("clearDataBtn"),
+    clearDataModal: document.getElementById("clearDataModal"),
+    closeClearBtn: document.getElementById("closeClearBtn"),
+    clearFinishedBtn: document.getElementById("clearFinishedBtn"),
+    clearEverythingBtn: document.getElementById("clearEverythingBtn"),
+    analyticsBtn: document.getElementById("analyticsBtn"),
+    analyticsModal: document.getElementById("analyticsModal"),
+    analyticsBody: document.getElementById("analyticsBody"),
+    closeAnalyticsBtn: document.getElementById("closeAnalyticsBtn"),
+    exportCsvBtn: document.getElementById("exportCsvBtn"),
+    updateInstallBtn: document.getElementById("updateInstallBtn"),
+    checkUpdatesBtn: document.getElementById("checkUpdatesBtn"),
+    updateStatusText: document.getElementById("updateStatusText"),
   };
   let editingJob = null;
   let rejectingJob = null;
+  let lastSummary = null;
 
   function escapeHtml(str) {
     return String(str)
@@ -252,7 +266,9 @@
       renderJobs();
       const summary = await api.getSummary().catch(() => null);
       if (summary) {
+        lastSummary = summary;
         document.getElementById("sumJobs").textContent = summary.jobs_done;
+        document.getElementById("sumFailed").textContent = (summary.failed_jobs || 0) + (summary.rejected_jobs || 0);
         document.getElementById("sumPages").textContent = summary.pages_printed;
         document.getElementById("sumCollected").textContent = `₹${Number(summary.total_collected).toFixed(2)}`;
       }
@@ -315,6 +331,8 @@
     state.shop = appState.shop;
     state.capabilities = appState.capabilities || {};
     state.downloadedPaths = appState.downloadedPaths || {};
+    const verEl = document.getElementById("appVersionLabel");
+    if (verEl && appState.appVersion) verEl.textContent = `v${appState.appVersion}`;
 
     if (!state.settings.paired) {
       els.pairView.classList.remove("hidden");
@@ -360,6 +378,133 @@
   els.closeSettingsBtn.addEventListener("click", () => els.settingsModal.classList.add("hidden"));
   els.closeEditJobBtn.addEventListener("click", () => els.editJobModal.classList.add("hidden"));
   els.closeRejectBtn.addEventListener("click", () => els.rejectModal.classList.add("hidden"));
+  els.clearDataBtn.addEventListener("click", () => els.clearDataModal.classList.remove("hidden"));
+  els.closeClearBtn.addEventListener("click", () => els.clearDataModal.classList.add("hidden"));
+  els.closeAnalyticsBtn.addEventListener("click", () => els.analyticsModal.classList.add("hidden"));
+
+  async function runClear(scope) {
+    els.clearDataModal.classList.add("hidden");
+    await api.clearQueue(scope);
+    if (scope === "all") {
+      state.jobs = [];
+      state.downloadedPaths = {};
+      renderJobs();
+    }
+    await loadJobs();
+  }
+
+  els.clearFinishedBtn.addEventListener("click", () => runClear("finished"));
+  els.clearEverythingBtn.addEventListener("click", () => runClear("all"));
+
+  function renderAnalyticsModal(s) {
+    const b = s.breakdown || {};
+    const rev = s.revenue_by_mode || {};
+    const tr = s.transfers || {};
+    const errs = s.recent_errors || [];
+
+    const errHtml = errs.length
+      ? errs
+          .map(
+            (e) =>
+              `<div style="padding:6px 0;border-bottom:1px solid #e5e7eb;font-size:0.85rem;">
+                <strong>#${e.token_number}</strong> (${escapeHtml(e.customer_name)}) —
+                <span style="color:#dc2626;font-weight:600;">${escapeHtml(e.status.toUpperCase())}</span>:
+                ${escapeHtml(e.reason)}
+              </div>`
+          )
+          .join("")
+      : `<div class="muted">No failed or rejected jobs today.</div>`;
+
+    els.analyticsBody.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
+        <div class="card" style="padding:12px;">
+          <div class="muted">Total / Success</div>
+          <strong style="font-size:1.25rem;color:#059669;">${s.jobs_done} / ${s.total_jobs}</strong>
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="muted">Failed / Rejected</div>
+          <strong style="font-size:1.25rem;color:#dc2626;">${s.failed_jobs} / ${s.rejected_jobs}</strong>
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="muted">Collected (Pending)</div>
+          <strong style="font-size:1.25rem;color:#2563eb;">₹${Number(s.total_collected).toFixed(2)}</strong>
+          <div class="muted">Pending: ₹${Number(s.pending_amount || 0).toFixed(2)}</div>
+        </div>
+      </div>
+
+      <h3 style="margin:10px 0 6px;">Print Breakdown</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:0.88rem;margin-bottom:14px;">
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">B/W Pages</td><td style="text-align:right;font-weight:700;">${b.bw_pages || 0}</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">B/W with Binding</td><td style="text-align:right;font-weight:700;">${b.bw_binding_files || 0} files (${b.bw_binding_pages || 0}p)</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">B/W with Stapling</td><td style="text-align:right;font-weight:700;">${b.bw_stapling_files || 0} files</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">Colour Pages</td><td style="text-align:right;font-weight:700;">${b.color_pages || 0}</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">Colour with Binding</td><td style="text-align:right;font-weight:700;">${b.color_binding_files || 0} files (${b.color_binding_pages || 0}p)</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">Colour with Stapling</td><td style="text-align:right;font-weight:700;">${b.color_stapling_files || 0} files</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">Double-Sided / Single-Sided</td><td style="text-align:right;font-weight:700;">${b.double_sided_pages || 0}p / ${b.single_sided_pages || 0}p</td></tr>
+        <tr style="border-bottom:1px solid #e5e7eb;"><td style="padding:6px 0;">A3 Pages</td><td style="text-align:right;font-weight:700;">${b.a3_pages || 0}</td></tr>
+      </table>
+
+      <h3 style="margin:10px 0 6px;">Payments &amp; Transfers</h3>
+      <div class="muted" style="margin-bottom:14px;">
+        UPI: ₹${Number(rev.upi || 0).toFixed(2)} • Counter: ₹${Number(rev.counter || 0).toFixed(2)} • Razorpay: ₹${Number(rev.razorpay || 0).toFixed(2)}<br/>
+        P2P Files: ${tr.p2p_files || 0} • Cloud Files: ${tr.cloud_files || 0}
+      </div>
+
+      <h3 style="margin:10px 0 6px;">Errors &amp; Rejections Today</h3>
+      ${errHtml}
+    `;
+  }
+
+  els.analyticsBtn.addEventListener("click", async () => {
+    const s = (await api.getSummary().catch(() => null)) || lastSummary;
+    if (!s) return showAlert("Could not load analytics.");
+    lastSummary = s;
+    renderAnalyticsModal(s);
+    els.analyticsModal.classList.remove("hidden");
+  });
+
+  els.exportCsvBtn.addEventListener("click", async () => {
+    const s = lastSummary;
+    if (!s) return;
+    const b = s.breakdown || {};
+    const rev = s.revenue_by_mode || {};
+    const rows = [
+      ["Metric", "Value"],
+      ["Total Jobs", s.total_jobs],
+      ["Success Jobs", s.jobs_done],
+      ["Failed Jobs", s.failed_jobs],
+      ["Rejected Jobs", s.rejected_jobs],
+      ["Total Pages Printed", s.pages_printed],
+      ["B/W Pages", b.bw_pages || 0],
+      ["B/W + Binding Files", b.bw_binding_files || 0],
+      ["Colour Pages", b.color_pages || 0],
+      ["Colour + Binding Files", b.color_binding_files || 0],
+      ["A3 Pages", b.a3_pages || 0],
+      ["Total Collected (INR)", s.total_collected],
+      ["UPI Revenue", rev.upi || 0],
+      ["Counter Revenue", rev.counter || 0],
+      ["Razorpay Revenue", rev.razorpay || 0],
+    ];
+    const csv = rows.map((r) => r.join(",")).join("\n");
+    await api.exportAnalyticsCsv(csv);
+  });
+
+  els.checkUpdatesBtn.addEventListener("click", async () => {
+    els.updateStatusText.textContent = "Checking...";
+    const res = await api.checkForUpdates().catch((err) => ({ message: err.message }));
+    if (res && res.message) {
+      els.updateStatusText.textContent = res.message;
+    }
+  });
+
+  els.updateInstallBtn.addEventListener("click", () => api.installUpdate());
+
+  api.onUpdateStatus(({ state: st, message }) => {
+    els.updateStatusText.textContent = message || "";
+    if (st === "ready") {
+      els.updateInstallBtn.classList.remove("hidden");
+    }
+  });
 
   function openRejectModal(job) {
     rejectingJob = job;

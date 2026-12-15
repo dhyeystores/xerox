@@ -58,6 +58,10 @@ class ApiClient {
     return this.request("GET", "/api/desktop/summary");
   }
 
+  clearQueue(scope = "all") {
+    return this.request("POST", "/api/desktop/clear", { scope });
+  }
+
   getP2POffer(sessionId) {
     return this.request("GET", `/api/p2p/offer/${encodeURIComponent(sessionId)}`);
   }

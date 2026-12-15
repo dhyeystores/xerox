@@ -3,6 +3,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from app.auth import hash_secret, require_desktop_shop
 from app.config import POLL_HOLD_SECONDS
 from app.db import emit_event, get_db
@@ -208,25 +209,181 @@ def get_daily_summary(shop: dict = Depends(require_desktop_shop)):
                 "shop_id": shop["shop_id"],
                 "created_at": {"$gte": today_start},
             },
-            {"status": 1, "total_price": 1, "payment": 1, "files": 1},
-        )
+            {
+                "token_number": 1,
+                "customer_name": 1,
+                "status": 1,
+                "reject_reason": 1,
+                "total_price": 1,
+                "payment": 1,
+                "files": 1,
+                "updated_at": 1,
+            },
+        ).sort("created_at", -1)
     )
 
     jobs_done = 0
+    failed_jobs = 0
+    rejected_jobs = 0
+    pending_jobs = 0
     pages_printed = 0
     total_collected = 0.0
+    pending_amount = 0.0
+
+    bw_pages = 0
+    color_pages = 0
+    bw_binding_files = 0
+    bw_binding_pages = 0
+    color_binding_files = 0
+    color_binding_pages = 0
+    bw_stapling_files = 0
+    color_stapling_files = 0
+    a3_pages = 0
+    double_sided_pages = 0
+    single_sided_pages = 0
+    p2p_files = 0
+    cloud_files = 0
+    revenue_by_mode = {"upi": 0.0, "counter": 0.0, "razorpay": 0.0}
+    recent_errors = []
 
     for j in jobs:
-        if j.get("status") in ("ready", "collected"):
+        st = j.get("status")
+        price = float(j.get("total_price") or 0)
+        pay = j.get("payment") or {}
+        pay_status = pay.get("status", "pending")
+        pay_mode = pay.get("mode", "counter")
+
+        if st in ("ready", "collected"):
             jobs_done += 1
+        elif st == "failed":
+            failed_jobs += 1
+            recent_errors.append({
+                "token_number": j.get("token_number"),
+                "customer_name": j.get("customer_name", ""),
+                "status": st,
+                "reason": j.get("reject_reason") or "Printer / download error",
+            })
+        elif st == "rejected":
+            rejected_jobs += 1
+            recent_errors.append({
+                "token_number": j.get("token_number"),
+                "customer_name": j.get("customer_name", ""),
+                "status": st,
+                "reason": j.get("reject_reason") or "Rejected by shop",
+            })
+        elif st in ("uploaded", "queued", "printing"):
+            pending_jobs += 1
+
+        if pay_status == "paid" or st == "collected":
+            total_collected += price
+            if pay_mode in revenue_by_mode:
+                revenue_by_mode[pay_mode] += price
+        elif st not in ("rejected", "expired"):
+            pending_amount += price
+
+        if st in ("ready", "collected"):
             for f in j.get("files", []):
-                copies = int(f.get("options", {}).get("copies") or 1)
-                pages_printed += int(f.get("page_count") or 1) * copies
-        if j.get("payment", {}).get("status") == "paid" or j.get("status") == "collected":
-            total_collected += float(j.get("total_price") or 0)
+                opts = f.get("options") or {}
+                copies = max(1, int(opts.get("copies") or 1))
+                p = max(1, int(f.get("page_count") or 1)) * copies
+                pages_printed += p
+
+                is_color = opts.get("color") == "color"
+                if is_color:
+                    color_pages += p
+                    if opts.get("binding"):
+                        color_binding_files += 1
+                        color_binding_pages += p
+                    if opts.get("stapling"):
+                        color_stapling_files += 1
+                else:
+                    bw_pages += p
+                    if opts.get("binding"):
+                        bw_binding_files += 1
+                        bw_binding_pages += p
+                    if opts.get("stapling"):
+                        bw_stapling_files += 1
+
+                if opts.get("paper") == "A3":
+                    a3_pages += p
+                if opts.get("sides") == "double":
+                    double_sided_pages += p
+                else:
+                    single_sided_pages += p
+
+                if (f.get("media_url") or "").startswith("p2p://"):
+                    p2p_files += 1
+                else:
+                    cloud_files += 1
 
     return {
+        "total_jobs": len(jobs),
         "jobs_done": jobs_done,
+        "failed_jobs": failed_jobs,
+        "rejected_jobs": rejected_jobs,
+        "pending_jobs": pending_jobs,
         "pages_printed": pages_printed,
         "total_collected": round(total_collected, 2),
+        "pending_amount": round(pending_amount, 2),
+        "breakdown": {
+            "bw_pages": bw_pages,
+            "color_pages": color_pages,
+            "bw_binding_files": bw_binding_files,
+            "bw_binding_pages": bw_binding_pages,
+            "color_binding_files": color_binding_files,
+            "color_binding_pages": color_binding_pages,
+            "bw_stapling_files": bw_stapling_files,
+            "color_stapling_files": color_stapling_files,
+            "a3_pages": a3_pages,
+            "double_sided_pages": double_sided_pages,
+            "single_sided_pages": single_sided_pages,
+        },
+        "revenue_by_mode": {k: round(v, 2) for k, v in revenue_by_mode.items()},
+        "transfers": {"p2p_files": p2p_files, "cloud_files": cloud_files},
+        "recent_errors": recent_errors[:15],
     }
+
+
+class ClearQueueIn(BaseModel):
+    scope: str = "all"  # "all" | "finished"
+
+
+@router.post("/desktop/clear")
+def clear_desktop_queue(body: ClearQueueIn, shop: dict = Depends(require_desktop_shop)):
+    db = get_db()
+    statuses = (
+        ["ready", "failed", "rejected"]
+        if body.scope == "finished"
+        else ["uploaded", "queued", "printing", "ready", "failed", "rejected"]
+    )
+    jobs = list(
+        db.jobs.find(
+            {"shop_id": shop["shop_id"], "status": {"$in": statuses}},
+            {"job_id": 1, "files": 1},
+        ).limit(300)
+    )
+
+    urls = []
+    job_ids = []
+    for j in jobs:
+        job_ids.append(j["job_id"])
+        for f in j.get("files", []):
+            if f.get("media_url") and not f["media_url"].startswith("p2p://"):
+                urls.append(f["media_url"])
+
+    if urls:
+        try:
+            delete_media_urls(urls)
+        except Exception:
+            pass
+
+    now = datetime.now(timezone.utc)
+    if job_ids:
+        db.jobs.update_many(
+            {"job_id": {"$in": job_ids}},
+            {"$set": {"status": "collected", "collected_at": now, "updated_at": now}},
+        )
+        for jid in job_ids:
+            emit_event(db, shop["shop_id"], "job_updated", jid)
+
+    return {"ok": True, "cleared": len(job_ids)}

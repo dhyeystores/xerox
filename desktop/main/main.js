@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { app, BrowserWindow, ipcMain, Notification, dialog, shell } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const store = require("./store");
 const ApiClient = require("./apiClient");
 const { downloadJobFiles, saveP2PFile } = require("./downloader");
@@ -101,9 +102,52 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
 }
 
+function setupAutoUpdater() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("checking-for-update", () => {
+    sendToRenderer("app:update-status", { state: "checking", message: "Checking for updates..." });
+  });
+  autoUpdater.on("update-available", (info) => {
+    sendToRenderer("app:update-status", {
+      state: "available",
+      message: `Update v${info.version} found — downloading in background...`,
+    });
+  });
+  autoUpdater.on("update-not-available", () => {
+    sendToRenderer("app:update-status", {
+      state: "latest",
+      message: `You are on the latest version (v${app.getVersion()}).`,
+    });
+  });
+  autoUpdater.on("download-progress", (p) => {
+    sendToRenderer("app:update-status", {
+      state: "downloading",
+      message: `Downloading update: ${Math.round(p.percent || 0)}%`,
+    });
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    sendToRenderer("app:update-status", {
+      state: "ready",
+      message: `Update v${info.version} ready to install.`,
+    });
+  });
+  autoUpdater.on("error", (err) => {
+    sendToRenderer("app:update-status", {
+      state: "error",
+      message: `Update check failed: ${err?.message || "unknown error"}`,
+    });
+  });
+
+  autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+}
+
 app.whenReady().then(() => {
   createWindow();
   startTransport();
+  setupAutoUpdater();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -126,7 +170,13 @@ ipcMain.handle("app:get-state", async () => {
     }
   }
   const capabilities = await printing.detectCapabilities(settings);
-  return { settings, shop, capabilities, downloadedPaths };
+  return {
+    settings,
+    shop,
+    capabilities,
+    downloadedPaths,
+    appVersion: app.getVersion(),
+  };
 });
 
 ipcMain.handle("app:pair", async (_e, { apiBase, shopId, pairingCode }) => {
@@ -170,6 +220,55 @@ ipcMain.handle("jobs:list", async () => {
 
 ipcMain.handle("jobs:summary", async () => {
   return apiClient.getSummary();
+});
+
+ipcMain.handle("jobs:clear", async (_e, scope) => {
+  const res = await apiClient.clearQueue(scope || "all");
+  if (scope === "all") {
+    for (const fileMap of Object.values(downloadedPaths)) {
+      for (const entry of Object.values(fileMap)) {
+        if (entry.localPath && fs.existsSync(entry.localPath)) {
+          try {
+            fs.unlinkSync(entry.localPath);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    for (const k of Object.keys(downloadedPaths)) {
+      delete downloadedPaths[k];
+    }
+  }
+  return res;
+});
+
+ipcMain.handle("analytics:export-csv", async (_e, csvText) => {
+  const settings = store.getSettings();
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const outPath = path.join(settings.downloadDir, `analytics_${dateStr}.csv`);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, csvText, "utf8");
+  shell.showItemInFolder(outPath);
+  return { ok: true, path: outPath };
+});
+
+ipcMain.handle("app:check-updates", async () => {
+  if (app.isPackaged) {
+    await autoUpdater.checkForUpdates();
+    return { ok: true };
+  }
+  return {
+    ok: true,
+    dev: true,
+    message: `Dev mode (v${app.getVersion()}). Remote auto-update runs in packaged .exe via GitHub Releases.`,
+  };
+});
+
+ipcMain.handle("app:install-update", async () => {
+  if (app.isPackaged) {
+    autoUpdater.quitAndInstall();
+  }
 });
 
 ipcMain.handle("jobs:download", async (_e, job) => {

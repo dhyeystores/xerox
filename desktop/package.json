@@ -7,6 +7,9 @@
     "start": "electron .",
     "build": "electron-builder --win"
   },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8"
@@ -17,6 +20,13 @@
     "win": {
       "target": ["nsis", "portable"]
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dhyeystores",
+        "repo": "xerox"
+      }
+    ],
     "extraResources": [
       {
         "from": "bin",
