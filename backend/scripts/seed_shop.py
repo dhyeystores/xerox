@@ -25,9 +25,9 @@ def main():
 
     default_rates = {
         "bw_single": 2.0,
-        "bw_double": 1.5,
-        "color_single": 10.0,
-        "color_double": 10.0,
+        "bw_double": 2.0,
+        "color_single": 5.0,
+        "color_double": 5.0,
         "a3_multiplier": 2.0,
         "binding": 30.0,
         "stapling": 5.0,

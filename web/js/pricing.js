@@ -34,8 +34,8 @@ window.Pricing = {
     const isDouble = opts.sides === "double";
 
     const perPage = isColor
-      ? Number(isDouble ? rates.color_double ?? 10 : rates.color_single ?? 10)
-      : Number(isDouble ? rates.bw_double ?? 1.5 : rates.bw_single ?? 2);
+      ? Number(isDouble ? rates.color_double ?? 5 : rates.color_single ?? 5)
+      : Number(isDouble ? rates.bw_double ?? 2 : rates.bw_single ?? 2);
 
     const paperMult = opts.paper === "A3" ? Number(rates.a3_multiplier ?? 2) : 1;
     let total = sheetFaces * copies * perPage * paperMult;

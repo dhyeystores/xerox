@@ -11,7 +11,7 @@ MEDIA_UPLOAD_PROXY_URL = os.getenv("MEDIA_UPLOAD_PROXY_URL", "").rstrip("/")
 MEDIA_API_KEY = os.getenv("MEDIA_API_KEY", "")
 UPLOAD_TICKET_SECRET = os.getenv("UPLOAD_TICKET_SECRET", "dev-secret-change-me")
 
-MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "20"))
+MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "4" if not MEDIA_UPLOAD_PROXY_URL else "20"))
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 
 POLL_HOLD_SECONDS = int(os.getenv("POLL_HOLD_SECONDS", "25"))

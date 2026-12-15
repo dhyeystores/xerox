@@ -141,6 +141,11 @@
             <div class="muted">${timeAgo(job.created_at)} • ₹${Number(job.total_price).toFixed(2)} ${
         job.price_is_estimate ? "(est.)" : ""
       } • ${job.payment?.mode || "counter"} (${job.payment?.status || "pending"})</div>
+            ${
+              job.payment?.status === "paid"
+                ? `<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#d1fae5;color:#065f46;font-size:0.72rem;font-weight:700;">PAID IN ADVANCE — KEEP READY</span>`
+                : ""
+            }
           </div>
           <span class="status-pill">${escapeHtml(job.status)}</span>
         </div>
@@ -283,9 +288,9 @@
 
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
-    document.getElementById("rateBwDouble").value = r.bw_double ?? 1.5;
-    document.getElementById("rateColorSingle").value = r.color_single ?? 10;
-    document.getElementById("rateColorDouble").value = r.color_double ?? 10;
+    document.getElementById("rateBwDouble").value = r.bw_double ?? 2;
+    document.getElementById("rateColorSingle").value = r.color_single ?? 5;
+    document.getElementById("rateColorDouble").value = r.color_double ?? 5;
     document.getElementById("rateA3Mult").value = r.a3_multiplier ?? 2;
     document.getElementById("rateBinding").value = r.binding ?? 30;
     document.getElementById("rateStapling").value = r.stapling ?? 5;
