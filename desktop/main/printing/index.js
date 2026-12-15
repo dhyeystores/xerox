@@ -77,19 +77,27 @@ async function printFile(fileMeta, localPath, settings) {
     if (ext === "pdf") {
       const adobePath = findAdobeReader();
       if (adobePath) {
-        return printWithAdobe(
-          adobePath,
-          settings.defaultPrinter,
-          localPath,
-          fileMeta.options?.copies || 1
-        );
+        try {
+          return await printWithAdobe(
+            adobePath,
+            settings.defaultPrinter,
+            localPath,
+            fileMeta.options?.copies || 1
+          );
+        } catch {
+          // Fall through to Windows PrintTo or manual fallback
+        }
       }
     }
-    return printWithWindowsVerb(
-      settings.defaultPrinter,
-      localPath,
-      fileMeta.options?.copies || 1
-    );
+    try {
+      return await printWithWindowsVerb(
+        settings.defaultPrinter,
+        localPath,
+        fileMeta.options?.copies || 1
+      );
+    } catch {
+      return printFallback(localPath);
+    }
   }
 
   const caps = cachedCapabilities || (await detectCapabilities(settings));

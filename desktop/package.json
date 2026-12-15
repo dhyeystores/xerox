@@ -5,6 +5,7 @@
   "main": "main/main.js",
   "scripts": {
     "start": "electron .",
+    "prebuild": "powershell -ExecutionPolicy Bypass -File scripts/ensure-sumatra.ps1",
     "build": "electron-builder --win"
   },
   "dependencies": {

@@ -344,18 +344,26 @@ ipcMain.handle("jobs:download", async (_e, job) => {
 
 ipcMain.handle("jobs:print", async (_e, job) => {
   const settings = store.getSettings();
-  await apiClient.patchJob(job.job_id, { status: "printing" });
+  if (!settings.defaultPrinter) {
+    throw new Error("No default printer selected in Settings.");
+  }
 
   const fileMap = downloadedPaths[job.job_id] || {};
+  for (const f of job.files || []) {
+    const entry = fileMap[f.file_id];
+    if (!entry || !entry.ok || !entry.localPath) {
+      throw new Error(
+        (entry && entry.error) || `File "${f.original_name}" is not downloaded or failed safety check.`
+      );
+    }
+  }
+
+  await apiClient.patchJob(job.job_id, { status: "printing" });
+
   let manualRequired = false;
   try {
     for (const f of job.files || []) {
       const entry = fileMap[f.file_id];
-      if (!entry || !entry.ok || !entry.localPath) {
-        throw new Error(
-          (entry && entry.error) || `File "${f.original_name}" is not downloaded or failed safety check.`
-        );
-      }
       const res = await printing.printFile(f, entry.localPath, settings);
       if (res && res.manual) manualRequired = true;
     }

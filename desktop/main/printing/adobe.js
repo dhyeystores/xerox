@@ -56,9 +56,12 @@ function printWithWindowsVerb(printerName, filePath, copies = 1) {
       return reject(new Error("No default printer selected in Settings."));
     }
     const script = `
+      $ErrorActionPreference = 'Stop'
       $count = [int]$env:PS_COPIES
+      $quotedPrinter = '"' + $env:PS_PRINTER.Replace('"', '') + '"'
       for ($i = 0; $i -lt $count; $i++) {
-        Start-Process -FilePath $env:PS_PRINT_FILE -Verb PrintTo -ArgumentList $env:PS_PRINTER -WindowStyle Hidden
+        $p = Start-Process -FilePath $env:PS_PRINT_FILE -Verb PrintTo -ArgumentList $quotedPrinter -WindowStyle Hidden -PassThru
+        if (-not $p) { throw "Windows PrintTo did not start a print process." }
         Start-Sleep -Milliseconds 600
       }
     `;

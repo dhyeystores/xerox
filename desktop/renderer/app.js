@@ -292,7 +292,7 @@
             if (btn) {
               btn.disabled = false;
               btn.classList.remove("btn-clicked");
-              btn.textContent = "Print";
+              btn.textContent = "Quick Print";
             }
             return;
           }
