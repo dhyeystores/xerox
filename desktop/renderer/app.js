@@ -255,7 +255,12 @@
     const printers = await api.listPrinters();
     const sel = document.getElementById("setPrinter");
     sel.innerHTML = `<option value="">-- Select Printer --</option>` +
-      printers.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+      printers.map((p) => {
+        const label = p.toLowerCase().includes("print to pdf")
+          ? `${p} (virtual — asks where to save)`
+          : p;
+        return `<option value="${escapeHtml(p)}">${escapeHtml(label)}</option>`;
+      }).join("");
     sel.value = state.settings.defaultPrinter || "";
 
     document.getElementById("setSumatra").value = state.settings.sumatraPath || "";

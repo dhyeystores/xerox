@@ -1,5 +1,7 @@
 const fs = require("fs");
+const path = require("path");
 const { execFile } = require("child_process");
+const { clipboard } = require("electron");
 const { printWithSumatra } = require("./sumatra");
 const { findAdobeReader, printWithAdobe, printWithWindowsVerb } = require("./adobe");
 const { detectOfficeCom, printWithOfficeCom } = require("./office");
@@ -50,6 +52,18 @@ function hasOfficeComForExt(caps, ext) {
 
 async function printFile(fileMeta, localPath, settings) {
   const ext = (fileMeta.ext || "").toLowerCase().replace(/^\./, "");
+
+  // If testing with Windows' virtual "Microsoft Print to PDF", copy the suggested
+  // output path (with CustomerName prefix) to clipboard so Ctrl+V + Enter saves it fast.
+  if ((settings.defaultPrinter || "").toLowerCase().includes("print to pdf")) {
+    const base = path.basename(localPath, path.extname(localPath));
+    const suggestedPdf = path.join(path.dirname(localPath), `${base}_printed.pdf`);
+    try {
+      clipboard.writeText(suggestedPdf);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   if (SUMATRA_EXTS.has(ext)) {
     if (settings.sumatraPath && fs.existsSync(settings.sumatraPath)) {

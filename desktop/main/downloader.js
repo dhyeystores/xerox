@@ -92,6 +92,7 @@ function countPdfPagesLocal(filePath) {
 
 async function downloadJobFiles(job, downloadRoot) {
   const tokenDir = path.join(downloadRoot, String(job.token_number));
+  const customerPrefix = sanitizeFilename(job.customer_name || "Customer").replace(/\s+/g, "_");
   const results = [];
 
   for (const f of job.files || []) {
@@ -101,7 +102,7 @@ async function downloadJobFiles(job, downloadRoot) {
       continue;
     }
 
-    const safeName = sanitizeFilename(f.original_name);
+    const safeName = `${customerPrefix}_${sanitizeFilename(f.original_name)}`;
     const destPath = path.join(tokenDir, safeName);
 
     try {
