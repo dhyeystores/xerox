@@ -19,10 +19,23 @@
 
     <div id="errorBox" class="alert alert-error hidden"></div>
 
+    <div class="card ready-alert-card hidden" id="readyMotionBanner">
+      <div class="ready-ring">
+        <svg class="ready-check" viewBox="0 0 24 24">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </div>
+      <h2 style="margin:0 0 4px;color:#065f46;">Your Prints Are Ready!</h2>
+      <div class="file-meta" style="color:#047857;">Please pick up your documents at the counter.</div>
+    </div>
+
     <div class="card token-box" id="statusCard">
       <div class="file-meta">Token Number</div>
       <div class="token-number" id="tokenNum">#--</div>
       <div id="statusMessage" style="font-weight:600;margin-bottom:8px;"></div>
+      <button type="button" class="btn btn-secondary btn-sm" id="soundAlertBtn" style="margin-top:4px;">
+        Enable Sound Alert
+      </button>
       <div id="rejectBox" class="alert alert-error hidden"></div>
     </div>
 

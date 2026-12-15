@@ -20,8 +20,53 @@
     readyUpiQr: document.getElementById("readyUpiQr"),
     readyUpiLink: document.getElementById("readyUpiLink"),
     printAnotherLink: document.getElementById("printAnotherLink"),
+    readyMotionBanner: document.getElementById("readyMotionBanner"),
+    soundAlertBtn: document.getElementById("soundAlertBtn"),
   };
   let lastUpiRendered = "";
+  let prevStatus = null;
+  let audioCtx = null;
+
+  function unlockAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      els.soundAlertBtn.textContent = "Sound Alert Enabled ✓";
+      els.soundAlertBtn.disabled = true;
+    } catch {
+      // ignore
+    }
+  }
+
+  function playReadyAlert() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      [587.33, 880].forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.16);
+        gain.gain.setValueAtTime(0.18, now + i * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.4);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i * 0.16);
+        osc.stop(now + i * 0.16 + 0.4);
+      });
+    } catch {
+      // ignore autoplay block
+    }
+    if (navigator.vibrate) {
+      navigator.vibrate([200, 100, 200]);
+    }
+  }
+
+  els.soundAlertBtn?.addEventListener("click", () => {
+    unlockAudio();
+    playReadyAlert();
+  });
 
   function escapeHtml(str) {
     return String(str)
@@ -164,6 +209,11 @@
           : "badge badge-warn";
 
       els.statusMessage.textContent = STATUS_TEXT[job.status] || job.status;
+      els.readyMotionBanner.classList.toggle("hidden", job.status !== "ready");
+      if (job.status === "ready" && prevStatus !== "ready") {
+        playReadyAlert();
+      }
+      prevStatus = job.status;
       renderTimeline(job);
       if (job.reject_reason) {
         els.rejectBox.textContent = `Reason: ${job.reject_reason}`;

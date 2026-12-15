@@ -289,6 +289,7 @@
 
       const item = {
         id: String(Date.now()) + Math.random().toString(36).slice(2, 7),
+        themeIdx: state.files.length % 6,
         file,
         ext,
         size: file.size,
@@ -410,9 +411,10 @@
 
   function renderFileList() {
     els.fileList.innerHTML = "";
-    for (const item of state.files) {
+    state.files.forEach((item, idx) => {
+      const tIdx = item.themeIdx !== undefined ? item.themeIdx : idx % 6;
       const div = document.createElement("div");
-      div.className = "file-item";
+      div.className = `file-item file-theme-${tIdx}`;
       const sizeKb = (item.size / 1024).toFixed(1);
       const statusText =
         item.status === "counting"
@@ -426,7 +428,7 @@
       div.innerHTML = `
         <div class="file-header">
           <div>
-            <div class="file-name">${escapeHtml(item.file.name)}</div>
+            <div class="file-name"><span class="file-tag file-tag-${tIdx}">File ${idx + 1}</span>${escapeHtml(item.file.name)}</div>
             <div class="file-meta">${sizeKb} KB • ${escapeHtml(statusText)}</div>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" data-remove="${item.id}">Remove</button>
@@ -439,7 +441,7 @@
       `;
       div.querySelector("[data-remove]").addEventListener("click", () => removeFile(item.id));
       els.fileList.appendChild(div);
-    }
+    });
   }
 
   function renderOptions() {
@@ -457,12 +459,13 @@
     els.applyAllBtn.classList.toggle("hidden", readyFiles.length < 2);
 
     els.optionsList.innerHTML = "";
-    readyFiles.forEach((item) => {
+    readyFiles.forEach((item, idx) => {
+      const tIdx = item.themeIdx !== undefined ? item.themeIdx : idx % 6;
       const card = document.createElement("div");
-      card.className = "file-item";
+      card.className = `file-item file-theme-${tIdx}`;
       const o = item.options;
       card.innerHTML = `
-        <div class="file-name">${escapeHtml(item.file.name)}</div>
+        <div class="file-name"><span class="file-tag file-tag-${tIdx}">File ${idx + 1}</span>${escapeHtml(item.file.name)}</div>
         <div class="options-grid">
           ${
             item.source !== "exact"
@@ -574,7 +577,8 @@
     let isEstimate = false;
 
     els.priceBreakdown.innerHTML = "";
-    for (const item of readyFiles) {
+    readyFiles.forEach((item, idx) => {
+      const tIdx = item.themeIdx !== undefined ? item.themeIdx : idx % 6;
       const price = window.Pricing.calculateFilePrice(item, rates);
       total += price;
       if (item.source !== "exact") isEstimate = true;
@@ -582,11 +586,11 @@
       const row = document.createElement("div");
       row.className = "price-row";
       row.innerHTML = `
-        <span>${escapeHtml(item.file.name)} (${item.pageCount}p × ${item.options.copies})</span>
+        <span><span class="file-tag file-tag-${tIdx}">File ${idx + 1}</span>${escapeHtml(item.file.name)} (${item.pageCount}p × ${item.options.copies})</span>
         <strong>₹${price.toFixed(2)}</strong>
       `;
       els.priceBreakdown.appendChild(row);
-    }
+    });
 
     els.totalPrice.textContent = `₹${total.toFixed(2)}`;
     els.estimateNote.classList.toggle("hidden", !isEstimate);
