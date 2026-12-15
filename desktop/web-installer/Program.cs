@@ -149,8 +149,10 @@ namespace PrintShopWebInstaller
                         foreach (Dictionary<string, object> a in assets)
                         {
                             string name = Convert.ToString(a["name"]);
-                            if (name.StartsWith("PrintShop Manager Setup", StringComparison.OrdinalIgnoreCase)
-                                && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            string normalized = name.Replace('.', ' ').Replace('-', ' ').Replace('_', ' ');
+                            if (normalized.IndexOf("Setup", StringComparison.OrdinalIgnoreCase) >= 0
+                                && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                && !name.Equals("PrintShop-Installer.exe", StringComparison.OrdinalIgnoreCase))
                             {
                                 return new ReleaseAsset
                                 {
