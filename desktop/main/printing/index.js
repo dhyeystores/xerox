@@ -1,6 +1,7 @@
 const fs = require("fs");
 const { execFile } = require("child_process");
 const { printWithSumatra } = require("./sumatra");
+const { findAdobeReader, printWithAdobe, printWithWindowsVerb } = require("./adobe");
 const { detectOfficeCom, printWithOfficeCom } = require("./office");
 const { findLibreOffice, printWithLibreOffice } = require("./libreoffice");
 const { printFallback } = require("./fallback");
@@ -51,11 +52,29 @@ async function printFile(fileMeta, localPath, settings) {
   const ext = (fileMeta.ext || "").toLowerCase().replace(/^\./, "");
 
   if (SUMATRA_EXTS.has(ext)) {
-    return printWithSumatra(
-      settings.sumatraPath,
+    if (settings.sumatraPath && fs.existsSync(settings.sumatraPath)) {
+      return printWithSumatra(
+        settings.sumatraPath,
+        settings.defaultPrinter,
+        localPath,
+        fileMeta.options
+      );
+    }
+    if (ext === "pdf") {
+      const adobePath = findAdobeReader();
+      if (adobePath) {
+        return printWithAdobe(
+          adobePath,
+          settings.defaultPrinter,
+          localPath,
+          fileMeta.options?.copies || 1
+        );
+      }
+    }
+    return printWithWindowsVerb(
       settings.defaultPrinter,
       localPath,
-      fileMeta.options
+      fileMeta.options?.copies || 1
     );
   }
 

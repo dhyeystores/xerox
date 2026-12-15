@@ -5,11 +5,16 @@ const { app, safeStorage } = require("electron");
 const CONFIG_PATH = path.join(app.getPath("userData"), "config.json");
 
 function defaultSumatraPath() {
-  const packaged = path.join(process.resourcesPath || "", "bin", "SumatraPDF.exe");
-  if (fs.existsSync(packaged)) return packaged;
-  const localBin = path.join(__dirname, "..", "bin", "SumatraPDF.exe");
-  if (fs.existsSync(localBin)) return localBin;
-  return "C:\\Program Files\\SumatraPDF\\SumatraPDF.exe";
+  const candidates = [
+    path.join(process.resourcesPath || "", "bin", "SumatraPDF.exe"),
+    path.join(__dirname, "..", "bin", "SumatraPDF.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "SumatraPDF", "SumatraPDF.exe"),
+    "C:\\Program Files\\SumatraPDF\\SumatraPDF.exe",
+  ];
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return candidates[0];
 }
 
 function readConfig() {

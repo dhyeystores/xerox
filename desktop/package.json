@@ -15,7 +15,7 @@
     "appId": "com.printshop.desktop",
     "productName": "PrintShop Manager",
     "win": {
-      "target": "nsis"
+      "target": ["nsis", "portable"]
     },
     "extraResources": [
       {
