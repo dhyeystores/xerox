@@ -1,6 +1,6 @@
 {
   "name": "printshop-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Print Shop (Xerox) Windows Desktop Queue & Print Manager",
   "main": "main/main.js",
   "scripts": {

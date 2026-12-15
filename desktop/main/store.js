@@ -34,7 +34,7 @@ function writeConfig(data) {
 function getSettings() {
   const cfg = readConfig();
   return {
-    apiBase: cfg.apiBase || "http://localhost:8000",
+    apiBase: cfg.apiBase || "https://xeroxs.vercel.app",
     shopId: cfg.shopId || "",
     shopName: cfg.shopName || "",
     downloadDir: cfg.downloadDir || path.join(app.getPath("downloads"), "PrintShop"),
