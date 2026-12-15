@@ -11,6 +11,7 @@ const WebSocketTransport = require("../realtime/websocket");
 
 let mainWindow = null;
 let transport = null;
+let userRequestedUpdate = false;
 const downloadedPaths = {}; // { [job_id]: { [file_id]: { ok, localPath, error } } }
 
 const apiClient = new ApiClient(
@@ -134,8 +135,11 @@ function setupAutoUpdater() {
     sendToRenderer("app:update-status", {
       state: "ready",
       version: info.version,
-      message: `Update v${info.version} ready to install.`,
+      message: `Update v${info.version} ready — restarting...`,
     });
+    if (userRequestedUpdate) {
+      setTimeout(() => autoUpdater.quitAndInstall(false, true), 500);
+    }
   });
   autoUpdater.on("error", (err) => {
     const msg = err?.message || "";
@@ -327,6 +331,7 @@ ipcMain.handle("app:resolve-map-link", async (_e, rawUrl) => {
 
 ipcMain.handle("app:download-update", async () => {
   if (app.isPackaged) {
+    userRequestedUpdate = true;
     await autoUpdater.downloadUpdate();
   }
 });

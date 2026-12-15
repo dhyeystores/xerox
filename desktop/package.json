@@ -1,6 +1,6 @@
 {
   "name": "printshop-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Print Shop (Xerox) Windows Desktop Queue & Print Manager",
   "main": "main/main.js",
   "scripts": {
@@ -18,6 +18,12 @@
   "build": {
     "appId": "com.printshop.desktop",
     "productName": "PrintShop Manager",
+    "nsis": {
+      "artifactName": "PrintShop-Manager-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PrintShop-Manager-${version}.${ext}"
+    },
     "win": {
       "target": ["nsis", "portable"]
     },
