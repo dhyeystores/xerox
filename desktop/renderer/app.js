@@ -277,6 +277,10 @@
     document.getElementById("setTransport").value = state.settings.realtimeTransport || "longpoll";
     document.getElementById("setRelayUrl").value = state.settings.relayUrl || "ws://localhost:8765";
 
+    document.getElementById("setShopName").value = state.shop?.name || state.settings.shopName || "";
+    document.getElementById("setUpiId").value = state.shop?.upi_id || "";
+    document.getElementById("setRazorpay").checked = Boolean(state.shop?.razorpay_enabled);
+
     const r = state.shop?.rates || {};
     document.getElementById("rateBwSingle").value = r.bw_single ?? 2;
     document.getElementById("rateBwDouble").value = r.bw_double ?? 1.5;
@@ -419,8 +423,17 @@
       binding: Number(document.getElementById("rateBinding").value),
       stapling: Number(document.getElementById("rateStapling").value),
     };
-    const res = await api.updateRates(rates).catch(() => null);
-    if (res?.shop) state.shop = res.shop;
+    const res = await api.updateRates({
+      name: document.getElementById("setShopName").value.trim(),
+      upi_id: document.getElementById("setUpiId").value.trim(),
+      razorpay_enabled: document.getElementById("setRazorpay").checked,
+      rates,
+    }).catch(() => null);
+    if (res?.shop) {
+      state.shop = res.shop;
+      els.shopTitle.textContent = res.shop.name || "PrintShop";
+      await api.saveSettings({ shopName: res.shop.name });
+    }
     els.settingsModal.classList.add("hidden");
   });
 

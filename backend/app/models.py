@@ -57,4 +57,7 @@ class DesktopJobPatchIn(BaseModel):
 
 class DesktopShopPatchIn(BaseModel):
     is_open: Optional[bool] = None
+    name: Optional[str] = None
+    upi_id: Optional[str] = None
+    razorpay_enabled: Optional[bool] = None
     rates: Optional[dict] = None

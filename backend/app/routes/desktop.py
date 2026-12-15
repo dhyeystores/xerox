@@ -182,6 +182,12 @@ def update_desktop_shop(
     updates = {}
     if body.is_open is not None:
         updates["is_open"] = body.is_open
+    if body.name is not None and body.name.strip():
+        updates["name"] = body.name.strip()
+    if body.upi_id is not None:
+        updates["upi_id"] = body.upi_id.strip()
+    if body.razorpay_enabled is not None:
+        updates["razorpay_enabled"] = body.razorpay_enabled
     if body.rates is not None:
         updates["rates"] = body.rates
     if updates:

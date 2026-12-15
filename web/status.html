@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Job Status — Print Shop</title>
   <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 </head>
 <body>
   <div class="container">
@@ -25,6 +26,17 @@
       <div id="rejectBox" class="alert alert-error hidden"></div>
     </div>
 
+    <div class="card token-box hidden" id="readyUpiCard">
+      <div class="badge badge-open">Ready — Pay Now</div>
+      <h2 style="margin:10px 0 6px;">Pay ₹<span id="readyUpiAmount">0.00</span> via UPI</h2>
+      <div id="readyUpiQr" style="display:inline-block;margin:10px auto;padding:8px;background:#fff;border:1px solid var(--border);border-radius:10px;"></div>
+      <div>
+        <a id="readyUpiLink" href="#" target="_blank" rel="noopener" class="btn btn-primary" style="text-decoration:none;background:var(--success);">
+          Open UPI App to Pay
+        </a>
+      </div>
+    </div>
+
     <div class="card" id="timelineCard">
       <h2>Job Activity Timeline</h2>
       <ol class="timeline" id="jobTimeline" aria-label="Job status timeline"></ol>
@@ -41,6 +53,29 @@
         Estimated price — final price will be confirmed by the shop.
       </div>
     </div>
+
+    <div style="margin-top:12px;">
+      <a id="printAnotherLink" href="/" class="btn btn-secondary" style="text-decoration:none;">
+        Print Another Document
+      </a>
+    </div>
+
+    <footer class="marquee-footer">
+      <div class="marquee-viewport">
+        <div class="marquee-track">
+          <div class="marquee-group">
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener">Powered by www.dhyey.cc/ct</a>
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener">Fast QR Print System • www.dhyey.cc/ct</a>
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener">Zero USB • Instant Print • www.dhyey.cc/ct</a>
+          </div>
+          <div class="marquee-group" aria-hidden="true">
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener" tabindex="-1">Powered by www.dhyey.cc/ct</a>
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener" tabindex="-1">Fast QR Print System • www.dhyey.cc/ct</a>
+            <a class="marquee-link" href="https://www.dhyey.cc/ct" target="_blank" rel="noopener" tabindex="-1">Zero USB • Instant Print • www.dhyey.cc/ct</a>
+          </div>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <script src="js/config.js"></script>

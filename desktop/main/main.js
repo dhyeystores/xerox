@@ -230,8 +230,9 @@ ipcMain.handle("shop:toggle-open", async (_e, isOpen) => {
   return apiClient.updateShop({ is_open: isOpen });
 });
 
-ipcMain.handle("shop:update-rates", async (_e, rates) => {
-  return apiClient.updateShop({ rates });
+ipcMain.handle("shop:update-rates", async (_e, payload) => {
+  const patch = payload && payload.rates ? payload : { rates: payload };
+  return apiClient.updateShop(patch);
 });
 
 ipcMain.handle("dialog:pick-folder", async () => {

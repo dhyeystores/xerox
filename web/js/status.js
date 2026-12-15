@@ -15,7 +15,13 @@
     filesSummary: document.getElementById("filesSummary"),
     totalPrice: document.getElementById("totalPrice"),
     estimateNote: document.getElementById("estimateNote"),
+    readyUpiCard: document.getElementById("readyUpiCard"),
+    readyUpiAmount: document.getElementById("readyUpiAmount"),
+    readyUpiQr: document.getElementById("readyUpiQr"),
+    readyUpiLink: document.getElementById("readyUpiLink"),
+    printAnotherLink: document.getElementById("printAnotherLink"),
   };
+  let lastUpiRendered = "";
 
   function escapeHtml(str) {
     return String(str)
@@ -179,6 +185,29 @@
 
       els.totalPrice.textContent = `₹${Number(job.total_price).toFixed(2)}`;
       els.estimateNote.classList.toggle("hidden", !job.price_is_estimate);
+      if (els.printAnotherLink && job.shop_id) {
+        els.printAnotherLink.href = `/?shop=${encodeURIComponent(job.shop_id)}`;
+      }
+
+      const showReadyUpi =
+        job.status === "ready" &&
+        job.payment?.status !== "paid" &&
+        Boolean(job.upi_id);
+      els.readyUpiCard.classList.toggle("hidden", !showReadyUpi);
+      if (showReadyUpi) {
+        const amt = Number(job.total_price).toFixed(2);
+        const upiUrl = `https://upi.dhyey.cc/upi_pay?upi=${encodeURIComponent(job.upi_id)}-${amt}`;
+        els.readyUpiAmount.textContent = amt;
+        els.readyUpiLink.href = upiUrl;
+        if (lastUpiRendered !== upiUrl) {
+          lastUpiRendered = upiUrl;
+          els.readyUpiQr.innerHTML = "";
+          if (window.QRCode) {
+            new window.QRCode(els.readyUpiQr, { text: upiUrl, width: 150, height: 150 });
+          }
+        }
+      }
+
       els.errorBox.classList.add("hidden");
     } catch (err) {
       els.errorBox.textContent = err.message || "Could not load status.";

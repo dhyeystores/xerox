@@ -271,7 +271,11 @@
           }
           <div>
             <label>Copies</label>
-            <input type="number" min="1" max="500" value="${o.copies}" data-opt="copies" />
+            <div class="qty-stepper">
+              <button type="button" class="qty-btn" data-step-minus aria-label="Decrease copies">−</button>
+              <input type="number" min="1" max="500" value="${o.copies}" data-opt="copies" />
+              <button type="button" class="qty-btn" data-step-plus aria-label="Increase copies">+</button>
+            </div>
           </div>
           <div>
             <label>Color</label>
@@ -321,6 +325,20 @@
           renderPrice();
         });
       }
+
+      const copiesInput = card.querySelector('[data-opt="copies"]');
+      card.querySelector("[data-step-minus]")?.addEventListener("click", () => {
+        const next = Math.max(1, (Number(item.options.copies) || 1) - 1);
+        item.options.copies = next;
+        copiesInput.value = next;
+        renderPrice();
+      });
+      card.querySelector("[data-step-plus]")?.addEventListener("click", () => {
+        const next = Math.min(500, (Number(item.options.copies) || 1) + 1);
+        item.options.copies = next;
+        copiesInput.value = next;
+        renderPrice();
+      });
 
       card.querySelectorAll("[data-opt]").forEach((el) => {
         const evt = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
@@ -474,6 +492,10 @@
 
       const statusUrl = `${window.location.origin}/status.html?job=${encodeURIComponent(data.job_id)}`;
       els.statusLink.href = `status.html?job=${encodeURIComponent(data.job_id)}`;
+      const printAnother = document.getElementById("printAnotherLink");
+      if (printAnother) {
+        printAnother.href = `/?shop=${encodeURIComponent(state.shop.shop_id)}`;
+      }
       els.qrcode.innerHTML = "";
       if (window.QRCode) {
         new window.QRCode(els.qrcode, { text: statusUrl, width: 160, height: 160 });
@@ -481,14 +503,13 @@
 
       const upiPayBox = document.getElementById("upiPayBox");
       if (payload.payment_mode === "upi" && data.upi_id) {
-        const upiUri =
-          `upi://pay?pa=${encodeURIComponent(data.upi_id)}` +
-          `&pn=${encodeURIComponent(data.shop_name || "PrintShop")}` +
-          `&am=${Number(data.total_price).toFixed(2)}` +
-          `&cu=INR` +
-          `&tn=${encodeURIComponent("Token #" + data.token_number)}`;
-        document.getElementById("upiAmountLabel").textContent = `₹${Number(data.total_price).toFixed(2)}`;
-        document.getElementById("upiDeepLink").href = upiUri;
+        const amt = Number(data.total_price).toFixed(2);
+        const upiUri = `https://upi.dhyey.cc/upi_pay?upi=${encodeURIComponent(data.upi_id)}-${amt}`;
+        document.getElementById("upiAmountLabel").textContent = `₹${amt}`;
+        const upiLink = document.getElementById("upiDeepLink");
+        upiLink.href = upiUri;
+        upiLink.target = "_blank";
+        upiLink.rel = "noopener";
         const upiQrEl = document.getElementById("upiQr");
         upiQrEl.innerHTML = "";
         if (window.QRCode) {
