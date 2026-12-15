@@ -108,8 +108,8 @@
     els.emptyQueue.classList.toggle("hidden", state.jobs.length > 0);
 
     for (const job of state.jobs) {
-      const card = document.createElement("div");
-      card.className = `job-card status-${job.status}`;
+      const row = document.createElement("div");
+      row.className = `queue-row status-${job.status}`;
       const fileMap = state.downloadedPaths[job.job_id] || {};
 
       const filesHtml = (job.files || [])
@@ -118,33 +118,37 @@
           const dlStatus = !dl
             ? "Downloading..."
             : dl.ok
-            ? "Downloaded"
+            ? "Ready locally"
             : `Error: ${dl.error}`;
           const o = f.options || {};
-          const optsText = `${o.copies}x • ${o.color === "color" ? "Color" : "B/W"} • ${
-            o.sides === "double" ? "Double" : "Single"
-          } • ${o.paper}${o.binding ? " • Binding" : ""}${o.stapling ? " • Staple" : ""}`;
           const isPreviewable = ["pdf", "jpg", "jpeg", "png"].includes((f.ext || "").toLowerCase());
 
           return `
-            <div class="file-row">
-              <div><strong>${escapeHtml(f.original_name)}</strong></div>
-              <div class="muted">${f.page_count}p (${f.page_count_source}) • ${escapeHtml(optsText)}</div>
+            <div style="padding:4px 0;border-bottom:1px dashed #e5e7eb;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong>${escapeHtml(f.original_name)}</strong>
+                <span class="muted">${f.page_count}p (${f.page_count_source}) • ${escapeHtml(dlStatus)}</span>
+              </div>
+              <div class="pref-pills">
+                <span class="pref-pill ${o.color === "color" ? "is-color" : "is-bw"}">${o.color === "color" ? "COLOUR" : "B/W"}</span>
+                <span class="pref-pill">${escapeHtml(o.paper || "A4")}</span>
+                <span class="pref-pill">${o.sides === "double" ? "Double-Sided" : "Single-Sided"}</span>
+                <span class="pref-pill">${o.copies || 1}x Copies</span>
+                ${o.pages_per_sheet > 1 ? `<span class="pref-pill">${o.pages_per_sheet} pages/sheet</span>` : ""}
+                ${o.page_range && o.page_range !== "all" ? `<span class="pref-pill">Pages: ${escapeHtml(o.page_range)}</span>` : ""}
+                ${o.binding ? `<span class="pref-pill is-addon">Binding</span>` : ""}
+                ${o.stapling ? `<span class="pref-pill is-addon">Stapling</span>` : ""}
+              </div>
               ${
                 dl && dl.pageMismatch
-                  ? `<div style="color:#b45309;font-size:0.8rem;font-weight:600;">⚠ Local PDF count: ${dl.localPageCount} pages (mismatch)</div>`
+                  ? `<div style="color:#b45309;font-size:0.78rem;font-weight:600;margin-top:3px;">⚠ Local PDF count: ${dl.localPageCount} pages (mismatch)</div>`
                   : ""
               }
-              <div class="muted">${escapeHtml(dlStatus)}</div>
               ${
                 dl && dl.ok
                   ? `<div class="file-row-actions">
-                      ${
-                        isPreviewable
-                          ? `<button class="btn btn-secondary btn-sm" data-preview="${job.job_id}:${f.file_id}">Preview</button>`
-                          : ""
-                      }
-                      <button class="btn btn-secondary btn-sm" data-open="${job.job_id}:${f.file_id}">Open file</button>
+                      ${isPreviewable ? `<button class="btn btn-secondary btn-sm" data-preview="${job.job_id}:${f.file_id}">Preview</button>` : ""}
+                      <button class="btn btn-secondary btn-sm" data-open="${job.job_id}:${f.file_id}">Open</button>
                     </div>`
                   : ""
               }
@@ -153,25 +157,28 @@
         })
         .join("");
 
-      card.innerHTML = `
-        <div class="job-head">
-          <div>
-            <div class="token-badge">#${job.token_number}</div>
-            <div><strong>${escapeHtml(job.customer_name)}</strong> (${escapeHtml(job.customer_phone)})</div>
-            <div class="muted">${timeAgo(job.created_at)} • ₹${Number(job.total_price).toFixed(2)} ${
-        job.price_is_estimate ? "(est.)" : ""
-      } • ${job.payment?.mode || "counter"} (${job.payment?.status || "pending"})</div>
-            ${
-              job.payment?.status === "paid"
-                ? `<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#d1fae5;color:#065f46;font-size:0.72rem;font-weight:700;">PAID IN ADVANCE — KEEP READY</span>`
-                : ""
-            }
-          </div>
+      row.innerHTML = `
+        <div>
+          <div class="token-badge">#${job.token_number}</div>
           <span class="status-pill">${escapeHtml(job.status)}</span>
+          <div class="muted" style="margin-top:4px;">${timeAgo(job.created_at)}</div>
         </div>
-        ${job.notes ? `<div class="muted" style="margin-bottom:6px;">Note: ${escapeHtml(job.notes)}</div>` : ""}
-        ${filesHtml}
-        <div class="job-actions">
+        <div>
+          <div><strong>${escapeHtml(job.customer_name)}</strong></div>
+          <div class="muted">${escapeHtml(job.customer_phone)}</div>
+          ${
+            job.payment?.status === "paid"
+              ? `<span style="display:inline-block;margin-top:4px;padding:2px 7px;border-radius:999px;background:#d1fae5;color:#065f46;font-size:0.7rem;font-weight:700;">PAID IN ADVANCE</span>`
+              : `<div class="muted">${job.payment?.mode || "counter"} (${job.payment?.status || "pending"})</div>`
+          }
+          ${job.notes ? `<div class="muted" style="margin-top:4px;">Note: ${escapeHtml(job.notes)}</div>` : ""}
+        </div>
+        <div>${filesHtml}</div>
+        <div>
+          <strong style="font-size:1.05rem;">₹${Number(job.total_price).toFixed(2)}</strong>
+          ${job.price_is_estimate ? `<div class="muted">(est.)</div>` : ""}
+        </div>
+        <div class="job-actions" style="margin-top:0;justify-content:flex-end;">
           <button class="btn btn-primary btn-sm" data-action="print" data-id="${job.job_id}">Print</button>
           ${
             job.payment?.status !== "paid"
@@ -179,20 +186,20 @@
               : ""
           }
           <button class="btn btn-secondary btn-sm" data-action="edit" data-id="${job.job_id}">Edit</button>
-          <button class="btn btn-success btn-sm" data-action="ready" data-id="${job.job_id}">Mark Ready</button>
+          <button class="btn btn-success btn-sm" data-action="ready" data-id="${job.job_id}">Ready</button>
           <button class="btn btn-secondary btn-sm" data-action="collected" data-id="${job.job_id}">Collected</button>
           <button class="btn btn-danger btn-sm" data-action="reject" data-id="${job.job_id}">Reject</button>
         </div>
       `;
 
-      card.querySelectorAll("[data-preview]").forEach((btn) => {
+      row.querySelectorAll("[data-preview]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const [jid, fid] = btn.dataset.preview.split(":");
           openPreview(jid, fid);
         });
       });
 
-      card.querySelectorAll("[data-open]").forEach((btn) => {
+      row.querySelectorAll("[data-open]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const [jid, fid] = btn.dataset.open.split(":");
           const entry = (state.downloadedPaths[jid] || {})[fid];
@@ -200,11 +207,11 @@
         });
       });
 
-      card.querySelectorAll("[data-action]").forEach((btn) => {
-        btn.addEventListener("click", () => handleJobAction(btn.dataset.action, job));
+      row.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => handleJobAction(btn.dataset.action, job, btn));
       });
 
-      els.jobsGrid.appendChild(card);
+      els.jobsGrid.appendChild(row);
     }
   }
 
@@ -224,34 +231,58 @@
     els.previewModal.classList.remove("hidden");
   }
 
-  async function handleJobAction(action, job) {
+  async function handleJobAction(action, job, btn) {
     clearAlert();
+    if (action === "edit") {
+      openEditJobModal(job);
+      return;
+    }
+    if (action === "reject") {
+      openRejectModal(job);
+      return;
+    }
+
+    if (btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.classList.add("btn-clicked");
+      btn.textContent =
+        action === "print"
+          ? "Printing..."
+          : action === "mark_paid"
+          ? "Saving..."
+          : action === "ready"
+          ? "Marking..."
+          : "Working...";
+    }
+
     try {
       if (action === "print") {
         if (job.status === "printing") {
           const ok = window.confirm(
             `Job #${job.token_number} is already marked as "printing". Re-print anyway?`
           );
-          if (!ok) return;
+          if (!ok) {
+            if (btn) {
+              btn.disabled = false;
+              btn.classList.remove("btn-clicked");
+              btn.textContent = "Print";
+            }
+            return;
+          }
         }
         const res = await api.printJob(job);
         if (res && res.manual) {
           showAlert(
-            `Job #${job.token_number} opened in default app. Please print manually, then click "Mark Ready".`
+            `Job #${job.token_number} opened in default app. Please print manually, then click "Ready".`
           );
         }
       } else if (action === "mark_paid") {
         await api.updateJob(job.job_id, { payment_status: "paid" });
-      } else if (action === "edit") {
-        openEditJobModal(job);
-        return;
       } else if (action === "ready") {
         await api.updateJob(job.job_id, { status: "ready" });
       } else if (action === "collected") {
         await api.markCollected(job.job_id);
-      } else if (action === "reject") {
-        openRejectModal(job);
-        return;
       }
       await loadJobs();
     } catch (err) {
@@ -304,6 +335,8 @@
     document.getElementById("setRelayUrl").value = state.settings.relayUrl || "ws://localhost:8765";
 
     document.getElementById("setShopName").value = state.shop?.name || state.settings.shopName || "";
+    document.getElementById("setShopArea").value = state.shop?.area || "";
+    document.getElementById("setShopAddress").value = state.shop?.address || "";
     document.getElementById("setUpiId").value = state.shop?.upi_id || "";
     document.getElementById("setRazorpay").checked = Boolean(state.shop?.razorpay_enabled);
 
@@ -378,7 +411,6 @@
   els.closeSettingsBtn.addEventListener("click", () => els.settingsModal.classList.add("hidden"));
   els.closeEditJobBtn.addEventListener("click", () => els.editJobModal.classList.add("hidden"));
   els.closeRejectBtn.addEventListener("click", () => els.rejectModal.classList.add("hidden"));
-  els.clearDataBtn.addEventListener("click", () => els.clearDataModal.classList.remove("hidden"));
   els.closeClearBtn.addEventListener("click", () => els.clearDataModal.classList.add("hidden"));
   els.closeAnalyticsBtn.addEventListener("click", () => els.analyticsModal.classList.add("hidden"));
 
@@ -416,18 +448,23 @@
       : `<div class="muted">No failed or rejected jobs today.</div>`;
 
     els.analyticsBody.innerHTML = `
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;">
         <div class="card" style="padding:12px;">
           <div class="muted">Total / Success</div>
-          <strong style="font-size:1.25rem;color:#059669;">${s.jobs_done} / ${s.total_jobs}</strong>
+          <strong style="font-size:1.2rem;color:#059669;">${s.jobs_done} / ${s.total_jobs}</strong>
         </div>
         <div class="card" style="padding:12px;">
           <div class="muted">Failed / Rejected</div>
-          <strong style="font-size:1.25rem;color:#dc2626;">${s.failed_jobs} / ${s.rejected_jobs}</strong>
+          <strong style="font-size:1.2rem;color:#dc2626;">${s.failed_jobs} / ${s.rejected_jobs}</strong>
+        </div>
+        <div class="card" style="padding:12px;">
+          <div class="muted">QR Scans / Returned</div>
+          <strong style="font-size:1.2rem;color:#d97706;">${s.total_visits || 0} / ${s.bounced_visits || 0}</strong>
+          <div class="muted">Returned without order</div>
         </div>
         <div class="card" style="padding:12px;">
           <div class="muted">Collected (Pending)</div>
-          <strong style="font-size:1.25rem;color:#2563eb;">₹${Number(s.total_collected).toFixed(2)}</strong>
+          <strong style="font-size:1.2rem;color:#2563eb;">₹${Number(s.total_collected).toFixed(2)}</strong>
           <div class="muted">Pending: ₹${Number(s.pending_amount || 0).toFixed(2)}</div>
         </div>
       </div>
@@ -455,12 +492,30 @@
     `;
   }
 
-  els.analyticsBtn.addEventListener("click", async () => {
-    const s = (await api.getSummary().catch(() => null)) || lastSummary;
+  async function openAnalyticsPeriod(period) {
+    document.querySelectorAll("[data-period]").forEach((btn) => {
+      const active = btn.dataset.period === period;
+      btn.className = active ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
+    });
+    const s = await api.getSummary(period).catch(() => null);
     if (!s) return showAlert("Could not load analytics.");
     lastSummary = s;
     renderAnalyticsModal(s);
     els.analyticsModal.classList.remove("hidden");
+  }
+
+  els.analyticsBtn.addEventListener("click", () => {
+    els.settingsModal.classList.add("hidden");
+    openAnalyticsPeriod("today");
+  });
+
+  document.querySelectorAll("[data-period]").forEach((btn) => {
+    btn.addEventListener("click", () => openAnalyticsPeriod(btn.dataset.period));
+  });
+
+  els.clearDataBtn.addEventListener("click", () => {
+    els.settingsModal.classList.add("hidden");
+    els.clearDataModal.classList.remove("hidden");
   });
 
   els.exportCsvBtn.addEventListener("click", async () => {
@@ -635,6 +690,8 @@
     };
     const res = await api.updateRates({
       name: document.getElementById("setShopName").value.trim(),
+      area: document.getElementById("setShopArea").value.trim(),
+      address: document.getElementById("setShopAddress").value.trim(),
       upi_id: document.getElementById("setUpiId").value.trim(),
       razorpay_enabled: document.getElementById("setRazorpay").checked,
       geofence: {

@@ -34,6 +34,7 @@ class CreateJobIn(BaseModel):
     payment_mode: Literal["upi", "counter", "razorpay"] = "counter"
     customer_lat: Optional[float] = None
     customer_lng: Optional[float] = None
+    visit_id: Optional[str] = None
     files: list[JobFileIn] = Field(min_length=1, max_length=25)
 
 
@@ -66,9 +67,25 @@ class GeofenceConfig(BaseModel):
     radius_meters: int = Field(default=150, ge=20, le=10000)
 
 
+class PublicRegisterShopIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    area: str = Field(min_length=2, max_length=100)
+    address: str = Field(default="", max_length=200)
+    owner_phone: str = Field(min_length=6, max_length=20)
+    upi_id: str = Field(default="", max_length=80)
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+class VisitIn(BaseModel):
+    visit_id: str
+
+
 class DesktopShopPatchIn(BaseModel):
     is_open: Optional[bool] = None
     name: Optional[str] = None
+    area: Optional[str] = None
+    address: Optional[str] = None
     upi_id: Optional[str] = None
     razorpay_enabled: Optional[bool] = None
     rates: Optional[dict] = None

@@ -4,12 +4,13 @@ import hmac
 import json
 import math
 import re
+import secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
 import httpx
-from fastapi import APIRouter, File, Header, HTTPException, Request, UploadFile
-from app.auth import sign_upload_ticket
+from fastapi import APIRouter, File, Header, HTTPException, Query, Request, UploadFile
+from app.auth import hash_secret, sign_upload_ticket
 from app.config import (
     ALLOWED_EXTENSIONS,
     BLOCKED_EXTENSIONS,
@@ -22,7 +23,7 @@ from app.config import (
     UPLOAD_TICKET_SECRET,
 )
 from app.db import emit_event, get_db, next_token_number
-from app.models import CreateJobIn, UploadTicketIn
+from app.models import CreateJobIn, PublicRegisterShopIn, UploadTicketIn, VisitIn
 from app.pricing import calculate_file_price
 
 router = APIRouter(prefix="/api", tags=["customer"])
@@ -59,6 +60,131 @@ def _check_geofence(shop: dict, lat: float | None, lng: float | None):
             status_code=403,
             detail=f"You appear to be {int(dist)}m away. Uploads are only allowed within {radius}m of the shop.",
         )
+
+
+@router.get("/shops/discover")
+def discover_shops(
+    area: str = Query(default=""),
+    lat: float | None = Query(default=None),
+    lng: float | None = Query(default=None),
+):
+    db = get_db()
+    query: dict = {}
+    if area.strip():
+        pattern = re.escape(area.strip())
+        query["$or"] = [
+            {"area": {"$regex": pattern, "$options": "i"}},
+            {"address": {"$regex": pattern, "$options": "i"}},
+            {"name": {"$regex": pattern, "$options": "i"}},
+        ]
+
+    shops = list(
+        db.shops.find(
+            query,
+            {
+                "_id": 0,
+                "shop_id": 1,
+                "name": 1,
+                "area": 1,
+                "address": 1,
+                "is_open": 1,
+                "geofence": 1,
+            },
+        ).limit(50)
+    )
+
+    results = []
+    for s in shops:
+        gf = s.get("geofence") or {}
+        s_lat = gf.get("lat")
+        s_lng = gf.get("lng")
+        dist = None
+        if lat is not None and lng is not None and s_lat and s_lng:
+            dist = round(_haversine_meters(lat, lng, float(s_lat), float(s_lng)))
+        results.append(
+            {
+                "shop_id": s["shop_id"],
+                "name": s["name"],
+                "area": s.get("area", ""),
+                "address": s.get("address", ""),
+                "is_open": bool(s.get("is_open", True)),
+                "distance_meters": dist,
+            }
+        )
+
+    if lat is not None and lng is not None:
+        results.sort(key=lambda x: x["distance_meters"] if x["distance_meters"] is not None else 10**9)
+    return {"shops": results}
+
+
+@router.post("/shops/register")
+def register_shop_public(body: PublicRegisterShopIn):
+    db = get_db()
+    slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:24] or "shop"
+    shop_id = f"{slug}-{secrets.token_hex(2)}"
+    pairing_code = secrets.token_hex(3).upper()
+    now = datetime.now(timezone.utc)
+
+    default_rates = {
+        "bw_single": 2.0,
+        "bw_double": 2.0,
+        "color_single": 5.0,
+        "color_double": 5.0,
+        "a3_multiplier": 2.0,
+        "binding": 30.0,
+        "stapling": 5.0,
+    }
+
+    geofence = {
+        "enabled": False,
+        "lat": float(body.lat or 0.0),
+        "lng": float(body.lng or 0.0),
+        "radius_meters": 150,
+    }
+
+    db.shops.insert_one(
+        {
+            "shop_id": shop_id,
+            "name": body.name.strip(),
+            "area": body.area.strip(),
+            "address": body.address.strip(),
+            "owner_phone": body.owner_phone.strip(),
+            "upi_id": body.upi_id.strip(),
+            "is_open": True,
+            "rates": default_rates,
+            "razorpay_enabled": False,
+            "geofence": geofence,
+            "pairing_code_hash": hash_secret(pairing_code),
+            "pairing_code_expires_at": now + timedelta(hours=24),
+            "created_at": now,
+        }
+    )
+
+    return {
+        "shop_id": shop_id,
+        "name": body.name.strip(),
+        "pairing_code": pairing_code,
+        "qr_path": f"/?shop={shop_id}",
+    }
+
+
+@router.post("/shop/{shop_id}/visit")
+def record_shop_visit(shop_id: str, body: VisitIn):
+    db = get_db()
+    now = datetime.now(timezone.utc)
+    db.shop_visits.update_one(
+        {"visit_id": body.visit_id, "shop_id": shop_id},
+        {
+            "$setOnInsert": {
+                "visit_id": body.visit_id,
+                "shop_id": shop_id,
+                "converted": False,
+                "ts": now,
+            }
+        },
+        upsert=True,
+    )
+    return {"ok": True}
 
 
 @router.get("/shop/{shop_id}")
@@ -263,6 +389,11 @@ def create_job(body: CreateJobIn):
         "collected_at": None,
     }
     db.jobs.insert_one(job_doc)
+    if body.visit_id:
+        db.shop_visits.update_one(
+            {"visit_id": body.visit_id, "shop_id": body.shop_id},
+            {"$set": {"converted": True}},
+        )
     emit_event(db, body.shop_id, "new_job", job_id)
 
     return {

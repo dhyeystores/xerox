@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld("desktopApi", {
   saveSettings: (patch) => ipcRenderer.invoke("app:save-settings", patch),
   listPrinters: () => ipcRenderer.invoke("app:list-printers"),
   refreshJobs: () => ipcRenderer.invoke("jobs:list"),
-  getSummary: () => ipcRenderer.invoke("jobs:summary"),
+  getSummary: (period) => ipcRenderer.invoke("jobs:summary", period),
   clearQueue: (scope) => ipcRenderer.invoke("jobs:clear", scope),
   exportAnalyticsCsv: (csvText) => ipcRenderer.invoke("analytics:export-csv", csvText),
   checkForUpdates: () => ipcRenderer.invoke("app:check-updates"),

@@ -1,13 +1,24 @@
 (function () {
   const cfg = window.APP_CONFIG;
   const params = new URLSearchParams(window.location.search);
-  const shopId = params.get("shop") || "demo-shop";
+  const shopId = params.get("shop");
+
+  function getVisitId() {
+    let vid = window.sessionStorage.getItem("PRINTSHOP_VISIT_ID");
+    if (!vid) {
+      vid = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+      window.sessionStorage.setItem("PRINTSHOP_VISIT_ID", vid);
+    }
+    return vid;
+  }
 
   const state = {
     shop: null,
     files: [], // { id, file, ext, size, status, progress, error, mediaUrl, pageCount, source, pagesKnown, options }
     activeStep: 0,
     customerLoc: null,
+    visitId: getVisitId(),
+    regLoc: null,
     idempotencyKey: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
   };
 
@@ -17,6 +28,8 @@
     shopBadge: document.getElementById("shopBadge"),
     globalAlert: document.getElementById("globalAlert"),
     closedBanner: document.getElementById("closedBanner"),
+    directoryView: document.getElementById("directoryView"),
+    checkoutSteps: document.getElementById("checkoutSteps"),
     mainFlow: document.getElementById("mainFlow"),
     maxMbLabel: document.getElementById("maxMbLabel"),
     dropzone: document.getElementById("dropzone"),
@@ -70,7 +83,143 @@
     };
   }
 
+  async function loadDirectory(area = "", lat = null, lng = null) {
+    const listEl = document.getElementById("shopsDirectoryList");
+    listEl.innerHTML = `<div class="file-meta">Loading nearby shops...</div>`;
+    try {
+      const q = new URLSearchParams();
+      if (area) q.set("area", area);
+      if (lat !== null && lng !== null) {
+        q.set("lat", String(lat));
+        q.set("lng", String(lng));
+      }
+      const res = await fetch(`${cfg.API_BASE}/api/shops/discover?${q.toString()}`);
+      const data = await res.json();
+      const shops = data.shops || [];
+      if (shops.length === 0) {
+        listEl.innerHTML = `<div class="file-meta">No shops found for this area yet.</div>`;
+        return;
+      }
+      listEl.innerHTML = shops
+        .map((s) => {
+          const distText =
+            s.distance_meters !== null && s.distance_meters !== undefined
+              ? ` • ${s.distance_meters < 1000 ? s.distance_meters + "m" : (s.distance_meters / 1000).toFixed(1) + "km"} away`
+              : "";
+          return `
+            <div class="file-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <div class="file-name">${escapeHtml(s.name)}</div>
+                <div class="file-meta">${escapeHtml(s.area || s.address || s.shop_id)}${escapeHtml(distText)}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <span class="badge ${s.is_open ? "badge-open" : "badge-closed"}">${s.is_open ? "Open" : "Closed"}</span>
+                <a href="/?shop=${encodeURIComponent(s.shop_id)}" class="btn btn-primary btn-sm" style="text-decoration:none;">Select</a>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    } catch {
+      listEl.innerHTML = `<div class="file-meta">Could not load shops.</div>`;
+    }
+  }
+
+  function initDirectory() {
+    els.shopName.textContent = "PrintShop Finder";
+    els.shopSubtitle.textContent = "Choose a nearby stationary or register yours";
+    els.shopBadge.textContent = "Directory";
+    els.shopBadge.className = "badge badge-open";
+    els.directoryView.classList.remove("hidden");
+    loadDirectory();
+
+    document.getElementById("areaSearchBtn").addEventListener("click", () => {
+      loadDirectory(document.getElementById("areaSearchInput").value.trim());
+    });
+
+    document.getElementById("useGpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        return showError("GPS is not supported by your browser.");
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clearError();
+          loadDirectory(
+            document.getElementById("areaSearchInput").value.trim(),
+            pos.coords.latitude,
+            pos.coords.longitude
+          );
+        },
+        () => showError("Location permission denied. You can search by area name instead.")
+      );
+    });
+
+    const regForm = document.getElementById("registerShopForm");
+    document.getElementById("toggleRegisterBtn").addEventListener("click", () => {
+      regForm.classList.toggle("hidden");
+    });
+
+    document.getElementById("regGpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.regLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          document.getElementById("regGpsStatus").textContent = "GPS attached";
+        },
+        () => {
+          document.getElementById("regGpsStatus").textContent = "Location denied";
+        }
+      );
+    });
+
+    regForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearError();
+      const btn = document.getElementById("regSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Creating...";
+      try {
+        const res = await fetch(`${cfg.API_BASE}/api/shops/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("regShopName").value.trim(),
+            area: document.getElementById("regShopArea").value.trim(),
+            address: document.getElementById("regShopAddress").value.trim(),
+            owner_phone: document.getElementById("regShopPhone").value.trim(),
+            upi_id: document.getElementById("regShopUpi").value.trim(),
+            lat: state.regLoc ? state.regLoc.lat : null,
+            lng: state.regLoc ? state.regLoc.lng : null,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Registration failed");
+        regForm.classList.add("hidden");
+        document.getElementById("registerSuccessBox").classList.remove("hidden");
+        document.getElementById("regOutShopId").textContent = data.shop_id;
+        document.getElementById("regOutPairCode").textContent = data.pairing_code;
+        const fullUrl = `${window.location.origin}${data.qr_path}`;
+        document.getElementById("regOpenShopLink").href = data.qr_path;
+        const qrEl = document.getElementById("regOutQr");
+        qrEl.innerHTML = "";
+        if (window.QRCode) {
+          new window.QRCode(qrEl, { text: fullUrl, width: 140, height: 140 });
+        }
+      } catch (err) {
+        showError(err.message || "Could not register shop");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Create My Shop";
+      }
+    });
+  }
+
   async function initShop() {
+    if (!shopId) {
+      initDirectory();
+      return;
+    }
+
     try {
       const res = await fetch(`${cfg.API_BASE}/api/shop/${encodeURIComponent(shopId)}`);
       if (!res.ok) throw new Error("Shop not found");
@@ -82,9 +231,17 @@
       els.shopName.textContent = shop.name;
       els.shopSubtitle.textContent = `Shop ID: ${shop.shop_id}`;
 
+      // Record QR/shop visit for bounce analytics
+      fetch(`${cfg.API_BASE}/api/shop/${encodeURIComponent(shop.shop_id)}/visit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visit_id: state.visitId }),
+      }).catch(() => {});
+
       if (shop.is_open) {
         els.shopBadge.textContent = "Open";
         els.shopBadge.className = "badge badge-open";
+        els.checkoutSteps.classList.remove("hidden");
         els.mainFlow.classList.remove("hidden");
 
         const paySel = document.getElementById("paymentMode");
@@ -515,6 +672,7 @@
         payment_mode: document.getElementById("paymentMode").value,
         customer_lat: state.customerLoc ? state.customerLoc.lat : null,
         customer_lng: state.customerLoc ? state.customerLoc.lng : null,
+        visit_id: state.visitId,
         files: readyFiles.map((f) => ({
           original_name: f.file.name,
           ext: f.ext,

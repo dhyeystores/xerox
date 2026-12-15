@@ -1,7 +1,7 @@
 import asyncio
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from app.auth import hash_secret, require_desktop_shop
@@ -185,6 +185,10 @@ def update_desktop_shop(
         updates["is_open"] = body.is_open
     if body.name is not None and body.name.strip():
         updates["name"] = body.name.strip()
+    if body.area is not None:
+        updates["area"] = body.area.strip()
+    if body.address is not None:
+        updates["address"] = body.address.strip()
     if body.upi_id is not None:
         updates["upi_id"] = body.upi_id.strip()
     if body.razorpay_enabled is not None:
@@ -200,14 +204,24 @@ def update_desktop_shop(
 
 
 @router.get("/desktop/summary")
-def get_daily_summary(shop: dict = Depends(require_desktop_shop)):
+def get_daily_summary(
+    period: str = Query(default="today"),
+    shop: dict = Depends(require_desktop_shop),
+):
     db = get_db()
-    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    now = datetime.now(timezone.utc)
+    if period == "week":
+        since_dt = (now - timedelta(days=7)).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif period == "month":
+        since_dt = (now - timedelta(days=30)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        since_dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
     jobs = list(
         db.jobs.find(
             {
                 "shop_id": shop["shop_id"],
-                "created_at": {"$gte": today_start},
+                "created_at": {"$gte": since_dt},
             },
             {
                 "token_number": 1,
@@ -221,6 +235,14 @@ def get_daily_summary(shop: dict = Depends(require_desktop_shop)):
             },
         ).sort("created_at", -1)
     )
+
+    total_visits = db.shop_visits.count_documents(
+        {"shop_id": shop["shop_id"], "ts": {"$gte": since_dt}}
+    )
+    converted_visits = db.shop_visits.count_documents(
+        {"shop_id": shop["shop_id"], "ts": {"$gte": since_dt}, "converted": True}
+    )
+    bounced_visits = max(0, total_visits - converted_visits)
 
     jobs_done = 0
     failed_jobs = 0
@@ -317,6 +339,10 @@ def get_daily_summary(shop: dict = Depends(require_desktop_shop)):
                     cloud_files += 1
 
     return {
+        "period": period,
+        "total_visits": total_visits,
+        "converted_visits": converted_visits,
+        "bounced_visits": bounced_visits,
         "total_jobs": len(jobs),
         "jobs_done": jobs_done,
         "failed_jobs": failed_jobs,

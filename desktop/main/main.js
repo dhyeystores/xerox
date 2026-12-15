@@ -222,8 +222,8 @@ ipcMain.handle("jobs:list", async () => {
   return res.jobs || [];
 });
 
-ipcMain.handle("jobs:summary", async () => {
-  return apiClient.getSummary();
+ipcMain.handle("jobs:summary", async (_e, period) => {
+  return apiClient.getSummary(period || "today");
 });
 
 ipcMain.handle("jobs:clear", async (_e, scope) => {

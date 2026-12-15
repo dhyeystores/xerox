@@ -28,7 +28,75 @@
 
     <div id="globalAlert" class="alert alert-error hidden"></div>
 
-    <ol class="steps" id="checkoutSteps" aria-label="Print job progress">
+    <!-- Normal Web Visitor: Nearby Shops Directory & Register Stationary -->
+    <div id="directoryView" class="hidden">
+      <div class="card">
+        <h2>Find Nearby Print Shops &amp; Stationaries</h2>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <input type="text" id="areaSearchInput" placeholder="Enter area or city (e.g. Navrangpura)" />
+          <button type="button" class="btn btn-primary btn-sm" id="areaSearchBtn">Search</button>
+        </div>
+        <button type="button" class="btn btn-secondary" id="useGpsBtn" style="margin-bottom:12px;">
+          Use My Location (GPS) to Find Nearest Shops
+        </button>
+        <div id="shopsDirectoryList"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div>
+            <h2 style="margin:0;">Own a Stationary or Xerox Shop?</h2>
+            <div class="file-meta">Register in 30 seconds and start accepting QR print orders.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="toggleRegisterBtn">Register Shop</button>
+        </div>
+
+        <form id="registerShopForm" class="hidden" style="margin-top:14px;">
+          <div style="margin-bottom:10px;">
+            <label>Shop Name *</label>
+            <input type="text" id="regShopName" required placeholder="e.g. Patel Xerox &amp; Stationary" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>Area / Locality *</label>
+            <input type="text" id="regShopArea" required placeholder="e.g. Navrangpura, Ahmedabad" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>Full Address (optional)</label>
+            <input type="text" id="regShopAddress" placeholder="Shop 4, Ground Floor, Near College Gate" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>Owner Phone *</label>
+            <input type="tel" id="regShopPhone" required placeholder="e.g. 9876543210" />
+          </div>
+          <div style="margin-bottom:10px;">
+            <label>UPI ID (optional, for instant payments)</label>
+            <input type="text" id="regShopUpi" placeholder="e.g. name@oksbi" />
+          </div>
+          <div style="margin-bottom:12px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="regGpsBtn">Attach Current Shop GPS Location</button>
+            <span class="file-meta" id="regGpsStatus" style="margin-left:8px;"></span>
+          </div>
+          <button type="submit" class="btn btn-primary" id="regSubmitBtn">Create My Shop</button>
+        </form>
+
+        <div id="registerSuccessBox" class="hidden" style="margin-top:14px;padding:14px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;">
+          <strong style="color:#065f46;">Shop Registered Successfully!</strong>
+          <div style="margin-top:8px;font-size:0.9rem;">
+            <div><strong>Shop ID:</strong> <code id="regOutShopId"></code></div>
+            <div><strong>Desktop Pairing Code (24h):</strong> <code id="regOutPairCode" style="font-size:1.1rem;font-weight:700;"></code></div>
+          </div>
+          <div id="regOutQr" style="margin:12px 0;display:inline-block;padding:8px;background:#fff;border-radius:8px;"></div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <a id="regOpenShopLink" href="#" class="btn btn-primary" style="text-decoration:none;">Open My Shop Page</a>
+            <a href="https://github.com/dhyeystores/xerox/releases" target="_blank" rel="noopener" class="btn btn-secondary" style="text-decoration:none;">
+              Download Windows Desktop App (.exe)
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ol class="steps hidden" id="checkoutSteps" aria-label="Print job progress">
       <li class="step-item" data-step="0" aria-current="step">
         <span class="step-indicator">1</span>
         <span class="step-label">Upload</span>

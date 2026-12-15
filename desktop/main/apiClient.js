@@ -54,8 +54,8 @@ class ApiClient {
     return this.request("GET", `/api/shop/${encodeURIComponent(shopId)}`);
   }
 
-  getSummary() {
-    return this.request("GET", "/api/desktop/summary");
+  getSummary(period = "today") {
+    return this.request("GET", `/api/desktop/summary?period=${encodeURIComponent(period)}`);
   }
 
   clearQueue(scope = "all") {
