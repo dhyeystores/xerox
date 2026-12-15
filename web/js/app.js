@@ -6,6 +6,7 @@
   const state = {
     shop: null,
     files: [], // { id, file, ext, size, status, progress, error, mediaUrl, pageCount, source, pagesKnown, options }
+    activeStep: 0,
     idempotencyKey: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
   };
 
@@ -367,9 +368,30 @@
     els.estimateNote.classList.toggle("hidden", !isEstimate);
   }
 
+  function setActiveStep(stepIndex) {
+    state.activeStep = stepIndex;
+    document.querySelectorAll("#checkoutSteps .step-item").forEach((li, idx) => {
+      const indicator = li.querySelector(".step-indicator");
+      li.classList.toggle("is-done", idx < stepIndex);
+      if (idx === stepIndex) {
+        li.setAttribute("aria-current", "step");
+        indicator.textContent = String(idx + 1);
+      } else {
+        li.removeAttribute("aria-current");
+        indicator.textContent = idx < stepIndex ? "✓" : String(idx + 1);
+      }
+    });
+  }
+
   function renderAll() {
     renderFileList();
     renderOptions();
+    const readyCount = state.files.filter((f) => f.status === "ready").length;
+    if (readyCount === 0) {
+      setActiveStep(0);
+    } else if (state.activeStep < 1) {
+      setActiveStep(1);
+    }
   }
 
   els.dropzone.addEventListener("click", () => els.fileInput.click());
@@ -398,6 +420,10 @@
       readyFiles[i].options = { ...template };
     }
     renderOptions();
+  });
+
+  els.detailsSection.addEventListener("focusin", () => {
+    if (state.activeStep < 2) setActiveStep(2);
   });
 
   els.jobForm.addEventListener("submit", async (e) => {
@@ -443,6 +469,7 @@
 
       els.mainFlow.classList.add("hidden");
       els.doneSection.classList.remove("hidden");
+      setActiveStep(3);
       els.doneToken.textContent = `#${data.token_number}`;
 
       const statusUrl = `${window.location.origin}/status.html?job=${encodeURIComponent(data.job_id)}`;

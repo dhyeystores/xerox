@@ -11,6 +11,7 @@
     tokenNum: document.getElementById("tokenNum"),
     statusMessage: document.getElementById("statusMessage"),
     rejectBox: document.getElementById("rejectBox"),
+    jobTimeline: document.getElementById("jobTimeline"),
     filesSummary: document.getElementById("filesSummary"),
     totalPrice: document.getElementById("totalPrice"),
     estimateNote: document.getElementById("estimateNote"),
@@ -36,6 +37,103 @@
     expired: "Expired",
   };
 
+  function formatTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function buildTimelineItems(job) {
+    const s = job.status;
+    const createdIso = job.created_at || "";
+    const updatedIso = job.updated_at || "";
+
+    const items = [
+      {
+        title: "Job Received",
+        detail: `Token #${job.token_number} added to shop queue`,
+        state: "done",
+        iso: createdIso,
+      },
+    ];
+
+    if (s === "rejected" || s === "failed" || s === "expired") {
+      items.push({
+        title: s === "rejected" ? "Job Rejected" : s === "failed" ? "Print Failed" : "Job Expired",
+        detail: job.reject_reason || "Please check with the shop counter",
+        state: "error",
+        iso: updatedIso,
+      });
+      return items;
+    }
+
+    const isPrintingDone = s === "ready" || s === "collected";
+    const isPrintingNow = s === "printing" || s === "queued" || s === "uploaded";
+    items.push({
+      title: isPrintingDone ? "Printed" : s === "printing" ? "Printing Now" : "Waiting to Print",
+      detail: isPrintingDone
+        ? "All files printed at the shop"
+        : s === "printing"
+        ? "Your documents are currently printing"
+        : "Queued in shop printer",
+      state: isPrintingDone ? "done" : isPrintingNow ? "loading" : "pending",
+      iso: s === "printing" || isPrintingDone ? updatedIso : "",
+    });
+
+    if (s === "ready" || s === "collected") {
+      items.push({
+        title: "Ready for Pickup",
+        detail: "Show your token at the counter",
+        state: "done",
+        iso: updatedIso,
+      });
+    }
+
+    if (s === "collected") {
+      items.push({
+        title: "Collected & Files Deleted",
+        detail: "Job handed over; uploaded files removed for privacy",
+        state: "done",
+        iso: updatedIso,
+      });
+    }
+
+    return items;
+  }
+
+  function renderTimeline(job) {
+    const items = buildTimelineItems(job);
+    els.jobTimeline.innerHTML = items
+      .map((item) => {
+        const cls =
+          item.state === "done"
+            ? "is-done"
+            : item.state === "loading"
+            ? "is-loading"
+            : item.state === "error"
+            ? "is-error"
+            : "is-pending";
+        const timeStr = item.iso ? formatTime(item.iso) : "Pending";
+        const timeHtml = item.iso
+          ? `<time datetime="${escapeHtml(item.iso)}">${escapeHtml(timeStr)}</time>`
+          : `<span>${escapeHtml(timeStr)}</span>`;
+        return `
+          <li class="timeline-item ${cls}">
+            <div class="timeline-opposite">${timeHtml}</div>
+            <div class="timeline-separator">
+              <span class="timeline-dot"></span>
+              <span class="timeline-connector"></span>
+            </div>
+            <div class="timeline-content">
+              <div class="timeline-title">${escapeHtml(item.title)}</div>
+              <div class="timeline-detail">${escapeHtml(item.detail)}</div>
+            </div>
+          </li>
+        `;
+      })
+      .join("");
+  }
+
   async function refresh() {
     if (!jobId) {
       els.errorBox.textContent = "Missing job ID in URL.";
@@ -60,6 +158,7 @@
           : "badge badge-warn";
 
       els.statusMessage.textContent = STATUS_TEXT[job.status] || job.status;
+      renderTimeline(job);
       if (job.reject_reason) {
         els.rejectBox.textContent = `Reason: ${job.reject_reason}`;
         els.rejectBox.classList.remove("hidden");
